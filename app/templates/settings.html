@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     PROFILE & SYSTEM SETTINGS
+     ========================================================================= -->
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Account Profile & System Configuration</h3>
+    <p class="text-muted small mb-0">Update credentials, personalize notification preferences, and review IoT threshold parameters.</p>
+  </div>
+  <div>
+    <span class="badge bg-surface border border-secondary border-opacity-25 px-3 py-2 text-white">
+      <i class="bi bi-shield-lock me-1"></i> Role: <strong>{{ current_user.role.upper() }}</strong>
+    </span>
+  </div>
+</div>
+
+<div class="row g-4">
+  
+  <!-- Left Column: Personal Profile Form -->
+  <div class="col-lg-6">
+
+    <!-- Profile Overview Card -->
+    <div class="eco-card mb-4">
+      <div class="d-flex align-items-center gap-3">
+        <div style="width: 58px; height: 58px; border-radius: 14px; background: linear-gradient(135deg, var(--emerald-600), var(--emerald-400)); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; font-weight: 700; color: #fff; box-shadow: 0 0 20px var(--emerald-glow);">
+          {{ current_user.full_name[:1].upper() if current_user.full_name else 'U' }}
+        </div>
+        <div class="flex-grow-1 overflow-hidden">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h5 class="mb-0 fw-bold text-white text-truncate">{{ current_user.full_name }}</h5>
+            <span class="user-role-badge role-{{ current_user.role }}">{{ current_user.role.upper() }}</span>
+          </div>
+          <div class="d-flex align-items-center gap-3 text-muted small mt-1 flex-wrap">
+            <span class="text-emerald-400 fw-semibold"><i class="bi bi-at"></i>{{ current_user.username }}</span>
+            <span><i class="bi bi-envelope me-1"></i>{{ current_user.email }}</span>
+            {% if current_user.phone %}
+            <span><i class="bi bi-telephone me-1"></i>{{ current_user.phone }}</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <hr class="border-secondary border-opacity-15 my-3">
+      <div class="row g-2 text-muted small">
+        <div class="col-6 col-sm-3">
+          <span class="d-block text-subtle" style="font-size: 0.72rem;">ACCOUNT ID</span>
+          <strong class="text-white">#USR-{{ "%04d"|format(current_user.id) }}</strong>
+        </div>
+        <div class="col-6 col-sm-3">
+          <span class="d-block text-subtle" style="font-size: 0.72rem;">ZONE</span>
+          <strong class="text-white">{{ current_user.zone.name if current_user.zone else 'All Zones' }}</strong>
+        </div>
+        <div class="col-6 col-sm-3">
+          <span class="d-block text-subtle" style="font-size: 0.72rem;">MEMBER SINCE</span>
+          <strong class="text-white">{{ current_user.created_at.strftime('%b %Y') if current_user.created_at else 'Active' }}</strong>
+        </div>
+        <div class="col-6 col-sm-3">
+          <span class="d-block text-subtle" style="font-size: 0.72rem;">LAST UPDATED</span>
+          <strong class="text-emerald-400">{{ current_user.updated_at.strftime('%b %d, %H:%M') if current_user.updated_at else 'Initial' }}</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- Personal Information Form -->
+    <div class="eco-card mb-4">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-person-gear text-emerald-400"></i> Edit Profile Information
+        </h5>
+        <span class="badge bg-surface text-muted">Permanent SQLite Storage</span>
+      </div>
+
+      <form method="POST" action="{{ url_for('views.settings') }}">
+        <input type="hidden" name="action" value="profile">
+
+        <!-- Username (Editable) -->
+        <div class="mb-3">
+          <label class="form-label-custom" for="username">
+            Username <span class="text-danger">*</span>
+          </label>
+          <div class="input-group">
+            <span class="input-group-text text-emerald-400 fw-bold">@</span>
+            <input type="text" name="username" id="username" class="form-control-custom" value="{{ current_user.username }}" required minlength="3" maxlength="30" pattern="[a-zA-Z0-9_\-\.]+" autocomplete="username" placeholder="e.g. john_doe">
+          </div>
+          <small class="text-muted d-block mt-1">
+            <i class="bi bi-check-circle text-emerald-400 me-1"></i> Editable: 3 to 30 characters (letters, numbers, underscores, dots, hyphens).
+          </small>
+        </div>
+
+        <!-- Full Name -->
+        <div class="mb-3">
+          <label class="form-label-custom" for="full_name">
+            Full Name <span class="text-danger">*</span>
+          </label>
+          <div class="input-group">
+            <span class="input-group-text text-muted"><i class="bi bi-person"></i></span>
+            <input type="text" name="full_name" id="full_name" class="form-control-custom" value="{{ current_user.full_name }}" required maxlength="120" autocomplete="name" placeholder="First and last name">
+          </div>
+        </div>
+
+        <!-- Email Address -->
+        <div class="mb-3">
+          <label class="form-label-custom" for="email">
+            Email Address <span class="text-danger">*</span>
+          </label>
+          <div class="input-group">
+            <span class="input-group-text text-muted"><i class="bi bi-envelope"></i></span>
+            <input type="email" name="email" id="email" class="form-control-custom" value="{{ current_user.email }}" required maxlength="120" autocomplete="email" placeholder="name@municipality.gov">
+          </div>
+          <small class="text-muted d-block mt-1">Primary communication and notification channel.</small>
+        </div>
+
+        <!-- Contact Phone Number -->
+        <div class="mb-3">
+          <label class="form-label-custom" for="phone">
+            Contact Phone Number
+          </label>
+          <div class="input-group">
+            <span class="input-group-text text-muted"><i class="bi bi-telephone"></i></span>
+            <input type="tel" name="phone" id="phone" class="form-control-custom" value="{{ current_user.phone or '' }}" placeholder="+1-555-0199" maxlength="20" autocomplete="tel">
+          </div>
+          <small class="text-muted d-block mt-1">Direct contact for municipal alerts and collection assignments.</small>
+        </div>
+
+        <!-- System Role & Zone (Protected Display) -->
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="form-label-custom">System Role</label>
+            <div class="input-group">
+              <span class="input-group-text text-warning"><i class="bi bi-shield-lock"></i></span>
+              <input type="text" class="form-control-custom bg-surface border-secondary border-opacity-15 text-muted" value="{{ current_user.role.upper() }}" disabled readonly>
+            </div>
+            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Protected: Cannot be modified via user profile.</small>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label-custom">Municipal Zone</label>
+            <div class="input-group">
+              <span class="input-group-text text-info"><i class="bi bi-geo-alt"></i></span>
+              <input type="text" class="form-control-custom bg-surface border-secondary border-opacity-15 text-muted" value="{{ current_user.zone.name if current_user.zone else 'All Municipal Zones' }}" disabled readonly>
+            </div>
+            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Assigned operational jurisdiction.</small>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-emerald">
+          <i class="bi bi-check2"></i> Save Profile Details
+        </button>
+      </form>
+    </div>
+
+    <!-- Password Change Form -->
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-key text-warning"></i> Security & Password
+        </h5>
+        <span class="badge bg-surface text-muted">Authentication</span>
+      </div>
+
+      <form method="POST" action="{{ url_for('views.settings') }}">
+        <input type="hidden" name="action" value="password">
+
+        <div class="mb-3">
+          <label class="form-label-custom">Current Password</label>
+          <input type="password" name="current_password" class="form-control-custom" placeholder="••••••••" required>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="form-label-custom">New Password</label>
+            <input type="password" name="new_password" class="form-control-custom" placeholder="••••••••" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label-custom">Confirm New Password</label>
+            <input type="password" name="confirm_password" class="form-control-custom" placeholder="••••••••" required>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-surface">
+          <i class="bi bi-shield-lock"></i> Update Password
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Right Column: System Thresholds & Diagnostics -->
+  <div class="col-lg-6">
+    
+    <!-- Smart Bin Operational Thresholds -->
+    <div class="eco-card mb-4">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-sliders text-info"></i> Telemetry Alert Thresholds
+        </h5>
+        <span class="badge bg-surface text-muted">Configured</span>
+      </div>
+
+      <div class="mb-3 p-3 rounded" style="background-color: var(--bg-surface); border-left: 4px solid var(--status-near-full);">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <strong>Near Full Warning Trigger</strong>
+            <p class="small text-muted mb-0">Bins reaching this capacity are automatically placed on driver dispatch queues.</p>
+          </div>
+          <span class="badge badge-near-full fs-6">70% Capacity</span>
+        </div>
+      </div>
+
+      <div class="mb-3 p-3 rounded" style="background-color: var(--bg-surface); border-left: 4px solid var(--status-overflow);">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <strong>Overflow Emergency Trigger</strong>
+            <p class="small text-muted mb-0">Generates high/critical priority alert requiring prompt sanitation clearing.</p>
+          </div>
+          <span class="badge badge-overflow fs-6">85% Capacity</span>
+        </div>
+      </div>
+
+      <div class="p-3 rounded" style="background-color: var(--bg-surface); border-left: 4px solid var(--text-muted);">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <strong>Low Battery Warning</strong>
+            <p class="small text-muted mb-0">Triggers sensor telemetry maintenance alert.</p>
+          </div>
+          <span class="badge bg-secondary fs-6">20% Voltage</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Model Information -->
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-cpu text-emerald-400"></i> AI Model Runtime Status
+        </h5>
+        <span class="badge badge-normal">Active Engine</span>
+      </div>
+
+      <ul class="list-group list-group-flush bg-transparent small">
+        <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
+          <span class="text-muted">Inference Architecture:</span>
+          <strong>MobileNetV2 Transfer Learning</strong>
+        </li>
+        <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
+          <span class="text-muted">Target Output Streams:</span>
+          <span>Organic, Recyclable, Hazardous, General</span>
+        </li>
+        <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
+          <span class="text-muted">Confidence Acceptance Threshold:</span>
+          <strong>60.0%</strong>
+        </li>
+        <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
+          <span class="text-muted">Local Database:</span>
+          <strong>SQLite (ACID Compliant)</strong>
+        </li>
+        <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
+          <span class="text-muted">API Health Endpoint:</span>
+          <a href="{{ url_for('api.health_check') }}" target="_blank" class="text-emerald-400">/api/v1/health</a>
+        </li>
+      </ul>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

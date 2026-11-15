@@ -1,0 +1,19 @@
+# Core Web Framework
+Flask>=3.0.0,<4.0.0
+Flask-SQLAlchemy>=3.1.1,<4.0.0
+Flask-Login>=0.6.3,<1.0.0
+Werkzeug>=3.0.0,<4.0.0
+python-dotenv>=1.0.0,<2.0.0
+
+
+# Image Processing & Utilities
+Pillow>=10.2.0
+numpy>=1.26.0
+requests>=2.31.0
+
+# Production WSGI Server (Windows compatible)
+waitress>=3.0.0
+
+# Optional AI / Deep Learning dependencies
+# (Installed when training or running high-performance MobileNetV2 inference)
+# tensorflow>=2.16.0; python_version < "3.13"

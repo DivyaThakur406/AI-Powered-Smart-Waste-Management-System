@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     COLLECTIONS & DISPATCH LOGISTICS
+     ========================================================================= -->
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Sanitation Collections & Dispatches</h3>
+    <p class="text-muted small mb-0">Schedule route runs, monitor pickup progress, and audit municipal waste payload weights.</p>
+  </div>
+  {% if current_user.role in ['admin', 'staff'] %}
+    <button type="button" class="btn btn-emerald" data-bs-toggle="modal" data-bs-target="#newCollectionModal">
+      <i class="bi bi-calendar-plus"></i> Schedule Pickup Task
+    </button>
+  {% endif %}
+</div>
+
+<!-- Filters Toolbar -->
+<div class="eco-card mb-4 p-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="btn-group" role="group">
+      <a href="{{ url_for('views.collections', status='all') }}" class="btn btn-sm {% if selected_status == 'all' %}btn-emerald{% else %}btn-surface{% endif %}">All Pickups</a>
+      <a href="{{ url_for('views.collections', status='scheduled') }}" class="btn btn-sm {% if selected_status == 'scheduled' %}btn-emerald{% else %}btn-surface{% endif %}">Scheduled</a>
+      <a href="{{ url_for('views.collections', status='in_progress') }}" class="btn btn-sm {% if selected_status == 'in_progress' %}btn-emerald{% else %}btn-surface{% endif %}">In Progress</a>
+      <a href="{{ url_for('views.collections', status='completed') }}" class="btn btn-sm {% if selected_status == 'completed' %}btn-emerald{% else %}btn-surface{% endif %}">Completed</a>
+    </div>
+    <div>
+      <span class="text-muted small"><i class="bi bi-truck me-1"></i> Total Dispatches: {{ collections|length }}</span>
+    </div>
+  </div>
+</div>
+
+<!-- Collections Table -->
+<div class="eco-card">
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Bin & Location</th>
+          <th>Assigned Staff</th>
+          <th>Scheduled Time</th>
+          <th>Fill Level (Before)</th>
+          <th>Payload Weight</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for col in collections %}
+          <tr>
+            <td>
+              <strong>{{ col.bin.bin_code if col.bin else 'Bin' }}</strong>
+              <br><small class="text-muted">{{ col.bin.name if col.bin else '' }} ({{ col.bin.zone.name if col.bin and col.bin.zone else 'Zone' }})</small>
+            </td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-person-badge text-primary"></i>
+                <span>{{ col.staff.full_name if col.staff else 'Unassigned' }}</span>
+              </div>
+            </td>
+            <td>
+              <small>{{ col.scheduled_date.strftime('%Y-%m-%d %H:%M') }}</small>
+            </td>
+            <td>
+              <span class="badge {% if col.fill_level_before and col.fill_level_before >= 85 %}badge-overflow{% elif col.fill_level_before and col.fill_level_before >= 70 %}badge-near-full{% else %}badge-normal{% endif %}">
+                {{ col.fill_level_before if col.fill_level_before is not none else (col.bin.current_fill_level if col.bin else 0) }}%
+              </span>
+            </td>
+            <td>
+              {% if col.status == 'completed' and col.waste_weight_kg is not none %}
+
+                <strong class="text-emerald-400">{{ col.waste_weight_kg }} kg</strong>
+              {% else %}
+                <small class="text-muted">Pending weighing</small>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {% if col.status == 'completed' %}badge-normal{% elif col.status == 'in_progress' %}badge-near-full{% else %}badge-maintenance{% endif %} text-uppercase" style="font-size: 0.72rem;">
+                {{ col.status }}
+              </span>
+            </td>
+            <td>
+              <div class="d-flex gap-1">
+                {% if col.status == 'scheduled' and current_user.role in ['admin', 'staff'] %}
+                  <form method="POST" action="{{ url_for('views.start_collection', record_id=col.id) }}">
+                    <button type="submit" class="btn btn-sm btn-surface text-warning py-1" title="Mark In Progress">
+                      <i class="bi bi-play-fill"></i> Start
+                    </button>
+                  </form>
+                {% endif %}
+
+                {% if col.status != 'completed' and current_user.role in ['admin', 'staff'] %}
+                  <button type="button" class="btn btn-sm btn-emerald py-1" data-bs-toggle="modal" data-bs-target="#completePickupModal{{ col.id }}">
+                    <i class="bi bi-check2"></i> Complete
+                  </button>
+                {% endif %}
+              </div>
+
+              <!-- Complete Modal -->
+              <div class="modal fade" id="completePickupModal{{ col.id }}" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                  <div class="modal-content modal-content-custom">
+                    <div class="modal-header modal-header-custom">
+                      <h5 class="modal-title fs-6"><i class="bi bi-check2-circle text-emerald-400 me-2"></i> Confirm Pickup: {{ col.bin.bin_code if col.bin else 'Bin' }}</h5>
+                      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <form method="POST" action="{{ url_for('views.complete_collection', record_id=col.id) }}">
+                      <div class="modal-body p-4">
+                        <div class="mb-3">
+                          <label class="form-label-custom">Waste Weight Collected (kg) *</label>
+                          <input type="number" step="0.1" name="waste_weight_kg" class="form-control-custom" value="38.5" required>
+                        </div>
+                        <div class="mb-3">
+                          <label class="form-label-custom">Driver Observations / Route Notes</label>
+                          <textarea name="route_notes" class="form-control-custom" rows="2" placeholder="Bin emptied completely, sensor verified active..."></textarea>
+                        </div>
+                      </div>
+                      <div class="modal-footer modal-footer-custom">
+                        <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-emerald"><i class="bi bi-check-all"></i> Submit & Reset Fill</button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              </div>
+
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="7" class="text-center py-5 text-muted">
+              <i class="bi bi-truck fs-2 d-block mb-2"></i>
+              No collection dispatches found matching filters.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Schedule New Collection Modal -->
+{% if current_user.role in ['admin', 'staff'] %}
+<div class="modal fade" id="newCollectionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modal-content-custom">
+      <div class="modal-header modal-header-custom">
+        <h5 class="modal-title fs-6"><i class="bi bi-calendar-plus text-emerald-400 me-2"></i> Schedule Waste Collection Dispatch</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" action="{{ url_for('views.create_collection') }}">
+        <div class="modal-body p-4">
+          
+          <div class="mb-3">
+            <label class="form-label-custom">Target Smart Bin *</label>
+            <select name="bin_id" class="form-control-custom" required>
+              {% for b in bins %}
+                <option value="{{ b.id }}" {% if b.current_fill_level >= 70 %}selected{% endif %}>
+                  {{ b.bin_code }} - {{ b.name }} ({{ b.current_fill_level }}% Full)
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label-custom">Assign Driver / Staff *</label>
+            <select name="staff_id" class="form-control-custom" required>
+              {% for staff in staff_members %}
+                <option value="{{ staff.id }}">{{ staff.full_name }} ({{ staff.username }})</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label-custom">Scheduled Pickup Date & Time *</label>
+            <input type="datetime-local" name="scheduled_date" class="form-control-custom" required>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label-custom">Dispatch Instructions</label>
+            <textarea name="route_notes" class="form-control-custom" rows="2" placeholder="e.g. Bring extra 240L liners, priority gate clearance"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-custom">
+          <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-emerald"><i class="bi bi-calendar-check"></i> Schedule Dispatch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

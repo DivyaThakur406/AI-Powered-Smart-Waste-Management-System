@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     CITIZEN ECO PORTAL
+     ========================================================================= -->
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Citizen Eco Dashboard</h3>
+    <p class="text-muted small mb-0">Use AI vision to identify waste streams, locate nearby clean receptacles, and report municipal issues.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('views.reports') }}" class="btn btn-surface">
+      <i class="bi bi-flag text-danger"></i> Report Overflow
+    </a>
+    <a href="{{ url_for('views.waste_classifier') }}" class="btn btn-emerald">
+      <i class="bi bi-camera"></i> Full AI Scanner
+    </a>
+  </div>
+</div>
+
+<!-- Main Row: Quick AI Scanner Widget & Disposal Guidelines -->
+<div class="row g-3 mb-4">
+  
+  <!-- AI Scanner Widget -->
+  <div class="col-lg-5">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-camera-fill text-emerald-400"></i> Quick AI Waste Scanner
+        </h5>
+        <span class="badge bg-surface text-muted">Computer Vision</span>
+      </div>
+
+      <form method="POST" action="{{ url_for('views.waste_classifier') }}" enctype="multipart/form-data">
+        <div class="upload-dropzone mb-3">
+          <input type="file" name="image" id="wasteImageInput" accept="image/*" class="d-none" required>
+          <div class="dropzone-icon">
+            <i class="bi bi-cloud-arrow-up"></i>
+          </div>
+          <h6 class="fw-bold mb-1">Tap to select or drop waste photo</h6>
+          <p class="text-muted small mb-2">Upload any photo of fruit peels, plastic bottles, packaging, or e-waste</p>
+          <span class="btn btn-sm btn-surface"><i class="bi bi-camera"></i> Browse File</span>
+        </div>
+
+        <div id="uploadPreviewBox" class="mb-3 d-none text-center">
+          <img id="uploadPreviewImg" src="" alt="Waste Preview" class="rounded img-fluid border border-secondary border-opacity-25" style="max-height: 180px;">
+        </div>
+
+        <div class="mb-3">
+          <input type="text" name="notes" class="form-control-custom" placeholder="Optional notes (e.g. found at campus food court)">
+        </div>
+
+        <button type="submit" class="btn btn-emerald w-100 py-2 justify-content-center">
+          <i class="bi bi-cpu"></i> Classify with AI Engine
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Segregation & Disposal Guidance Guide -->
+  <div class="col-lg-7">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-info-circle text-info"></i> Municipal Waste Stream Guidance
+        </h5>
+        <span class="badge bg-surface text-muted">Standards</span>
+      </div>
+
+      <div class="row g-2">
+        <!-- Organic -->
+        <div class="col-sm-6">
+          <div class="p-3 rounded h-100" style="background-color: var(--bg-surface); border-left: 4px solid var(--color-organic);">
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <i class="bi bi-apple fs-5 text-emerald-400"></i>
+              <strong class="text-emerald-400">Green Bin: Organic</strong>
+            </div>
+            <p class="small text-muted mb-2">Vegetable peels, food leftovers, coffee grounds, garden clippings.</p>
+            <div class="small text-secondary">
+              <i class="bi bi-hourglass-split"></i> 2-6 weeks to compost
+            </div>
+          </div>
+        </div>
+
+        <!-- Recyclable -->
+        <div class="col-sm-6">
+          <div class="p-3 rounded h-100" style="background-color: var(--bg-surface); border-left: 4px solid var(--color-recyclable);">
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <i class="bi bi-recycle fs-5 text-info"></i>
+              <strong class="text-info">Blue Bin: Recyclable</strong>
+            </div>
+            <p class="small text-muted mb-2">Plastic bottles, cardboard cartons, clean tin cans, glass bottles.</p>
+            <div class="small text-secondary">
+              <i class="bi bi-arrow-repeat"></i> Rinse before binned
+            </div>
+          </div>
+        </div>
+
+        <!-- Hazardous / E-Waste -->
+        <div class="col-sm-6">
+          <div class="p-3 rounded h-100" style="background-color: var(--bg-surface); border-left: 4px solid var(--color-hazardous);">
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <i class="bi bi-exclamation-octagon fs-5 text-danger"></i>
+              <strong class="text-danger">Red Bin: Hazardous / E-Waste</strong>
+            </div>
+            <p class="small text-muted mb-2">Batteries, fluorescent bulbs, electronic parts, aerosol spray cans.</p>
+            <div class="small text-secondary">
+              <i class="bi bi-shield-exclamation"></i> Deliver to kiosk
+            </div>
+          </div>
+        </div>
+
+        <!-- General Trash -->
+        <div class="col-sm-6">
+          <div class="p-3 rounded h-100" style="background-color: var(--bg-surface); border-left: 4px solid var(--color-general);">
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <i class="bi bi-trash fs-5 text-secondary"></i>
+              <strong class="text-light">Gray Bin: General Waste</strong>
+            </div>
+            <p class="small text-muted mb-2">Multi-layer foil packaging, styrofoam, sanitizing wipes, ceramics.</p>
+            <div class="small text-secondary">
+              <i class="bi bi-box"></i> Non-recyclable landfill
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Secondary Row: Classification History & Nearby Bins -->
+<div class="row g-3">
+  
+  <!-- Citizen's Recent Classifications -->
+  <div class="col-lg-6">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-clock-history text-emerald-400"></i> Your AI Classification History
+        </h5>
+        <span class="badge bg-surface text-muted">{{ data.total_scans }} Recorded</span>
+      </div>
+
+      <div class="table-custom-wrapper">
+        <table class="table-custom">
+          <thead>
+            <tr>
+              <th>Scanned At</th>
+              <th>AI Category</th>
+              <th>Confidence</th>
+              <th>Recommended Bin</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for scan in data.user_scans %}
+              <tr>
+                <td><small>{{ scan.created_at.strftime('%d %b, %H:%M') }}</small></td>
+                <td>
+                  <span class="badge {% if scan.predicted_category == 'organic' %}bg-success{% elif scan.predicted_category == 'recyclable' %}bg-primary{% elif scan.predicted_category == 'hazardous' %}bg-danger{% else %}bg-secondary{% endif %} text-capitalize">
+                    {{ scan.predicted_category }}
+                  </span>
+                </td>
+                <td><strong>{{ (scan.confidence_score * 100)|round(1) }}%</strong></td>
+                <td><small class="text-muted">{{ scan.recommended_bin_type }}</small></td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="4" class="text-center py-4 text-muted">
+                  <i class="bi bi-camera fs-3 d-block mb-2"></i>
+                  You haven't scanned any waste yet. Upload your first photo above!
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nearby Smart Bins -->
+  <div class="col-lg-6">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-geo-alt-fill text-primary"></i> Nearby Smart Bins
+        </h5>
+        <a href="{{ url_for('views.bins') }}" class="btn btn-sm btn-surface py-1">View Full Map</a>
+      </div>
+
+      <div class="table-custom-wrapper">
+        <table class="table-custom">
+          <thead>
+            <tr>
+              <th>Bin Code</th>
+              <th>Stream</th>
+              <th>Location</th>
+              <th>Status</th>
+              <th>Fill Level</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in data.nearby_bins %}
+              <tr>
+                <td><strong>{{ b.bin_code }}</strong></td>
+                <td>
+                  <span class="badge text-capitalize" style="background-color: {{ b.waste_type_color }}22; color: {{ b.waste_type_color }}; border: 1px solid {{ b.waste_type_color }}44;">
+                    {{ b.waste_type }}
+                  </span>
+                </td>
+                <td><small class="text-muted">{{ b.address or b.name }}</small></td>
+                <td>
+                  <span class="badge {% if b.current_fill_level >= 85 %}badge-overflow{% elif b.current_fill_level >= 70 %}badge-near-full{% else %}badge-normal{% endif %}">
+                    {{ b.status }}
+                  </span>
+                </td>
+                <td>
+                  <div class="d-flex align-items-center gap-2">
+                    <div class="fill-progress-track flex-grow-1" style="min-width: 60px;">
+                      <div class="fill-progress-bar {% if b.current_fill_level >= 85 %}bar-overflow{% elif b.current_fill_level >= 70 %}bar-near-full{% else %}bar-normal{% endif %}" style="width: {{ b.current_fill_level }}%;"></div>
+                    </div>
+                    <small>{{ b.current_fill_level }}%</small>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

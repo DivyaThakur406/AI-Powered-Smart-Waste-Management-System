@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     AI WASTE CLASSIFIER / SCANNER PAGE
+     ========================================================================= -->
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">AI-Powered Waste Segregation Scanner</h3>
+    <p class="text-muted small mb-0">Deep transfer learning model classifying municipal solid waste into verified disposal streams.</p>
+  </div>
+  <div>
+    <span class="badge bg-surface border border-secondary border-opacity-25 text-emerald-400 px-3 py-2">
+      <i class="bi bi-cpu me-1"></i> MobileNetV2 Architecture &bull; 4 Stream Output
+    </span>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  
+  <!-- Upload & Scanner Input Form -->
+  <div class="col-lg-6">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-camera text-emerald-400"></i> Image Capture & Analysis
+        </h5>
+        <span class="badge bg-surface text-muted">JPG, PNG, WEBP</span>
+      </div>
+
+      <form method="POST" action="{{ url_for('views.waste_classifier') }}" enctype="multipart/form-data" id="classifierForm">
+        
+        <div class="upload-dropzone mb-3" id="mainDropzone">
+          <input type="file" name="image" id="wasteImageInput" accept="image/*" class="d-none" required>
+          <div class="dropzone-icon">
+            <i class="bi bi-camera"></i>
+          </div>
+          <h5 class="fw-bold mb-1">Drag and drop waste image here</h5>
+          <p class="text-muted small mb-3">Or click to select an image from your device</p>
+          <div class="d-flex justify-content-center gap-2">
+            <button type="button" class="btn btn-sm btn-surface" onclick="document.getElementById('wasteImageInput').click();">
+              <i class="bi bi-folder2-open"></i> Choose Image
+            </button>
+          </div>
+        </div>
+
+        <div id="uploadPreviewBox" class="mb-3 d-none text-center">
+          <div class="position-relative d-inline-block">
+            <img id="uploadPreviewImg" src="" alt="Selected Waste" class="rounded border border-secondary border-opacity-25 shadow-sm" style="max-height: 220px; object-fit: cover;">
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label-custom">Context or Location Notes (Optional)</label>
+          <input type="text" name="notes" class="form-control-custom" placeholder="e.g. University food court, plastic packaging">
+        </div>
+
+        <button type="submit" class="btn btn-emerald w-100 py-2 justify-content-center" id="classifyBtn">
+          <i class="bi bi-magic"></i> Run AI Classification
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Classification Output & Guidance Card -->
+  <div class="col-lg-6">
+    {% if result %}
+      <div class="result-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <span class="badge {{ result.badge_class }} px-3 py-2 fs-6 text-uppercase">
+            <i class="bi {{ result.icon }} me-1"></i> {{ result.category }}
+          </span>
+          <span class="badge bg-surface border border-secondary border-opacity-25 text-emerald-400">
+            Confidence: {{ result.confidence }}%
+          </span>
+        </div>
+
+        <div class="row align-items-center mb-3">
+          <div class="col-sm-4 text-center">
+            <img src="{{ result.image_url }}" alt="Analyzed item" class="img-fluid rounded border border-secondary border-opacity-25 shadow" style="max-height: 140px; width: 100%; object-fit: cover;">
+          </div>
+          <div class="col-sm-8 mt-3 mt-sm-0">
+            <h4 class="fw-bold mb-1">{{ result.display_name }}</h4>
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <span class="d-inline-block rounded-circle" style="width: 14px; height: 14px; background-color: {{ result.bin_color }};"></span>
+              <strong style="color: {{ result.bin_color }};">{{ result.bin_type }}</strong>
+            </div>
+            
+            <!-- Confidence meter -->
+            <label class="small text-muted mb-1">Model Certainty Score</label>
+            <div class="fill-progress-track">
+              <div class="fill-progress-bar bar-normal" style="width: {{ result.confidence }}%; background-color: {{ result.bin_color }};"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3 rounded mb-3" style="background-color: var(--bg-surface);">
+          <div class="d-flex justify-content-between small text-muted mb-2">
+            <span><i class="bi bi-clock"></i> Decomposition: <strong>{{ result.decomposition_time }}</strong></span>
+            <span><i class="bi bi-check-all"></i> Verified Protocol</span>
+          </div>
+          <h6 class="small fw-bold text-uppercase text-secondary mb-2">Recommended Handling Instructions:</h6>
+          <ul class="small text-muted ps-3 mb-0">
+            {% for tip in result.tips %}
+              <li class="mb-1">{{ tip }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('views.bins') }}?waste_type={{ result.category }}" class="btn btn-sm btn-surface flex-grow-1">
+            <i class="bi bi-geo-alt"></i> Find Nearest {{ result.category.capitalize() }} Bin
+          </a>
+          <a href="{{ url_for('views.waste_classifier') }}" class="btn btn-sm btn-emerald">
+            <i class="bi bi-arrow-repeat"></i> Scan Another
+          </a>
+        </div>
+      </div>
+    {% else %}
+      <div class="eco-card d-flex flex-column justify-content-center align-items-center text-center p-5">
+        <div class="kpi-icon-box bg-surface text-emerald-400 mb-3" style="width: 64px; height: 64px; font-size: 2rem;">
+          <i class="bi bi-cpu"></i>
+        </div>
+        <h5 class="fw-bold mb-2">Awaiting Image Input</h5>
+        <p class="text-muted small mb-4" style="max-width: 320px;">
+          Upload a waste item to trigger transfer-learning inference. The model determines disposal bin category and actionable municipal guidelines.
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+          <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25">Organic</span>
+          <span class="badge bg-primary bg-opacity-25 text-primary border border-primary border-opacity-25">Recyclable</span>
+          <span class="badge bg-danger bg-opacity-25 text-danger border border-danger border-opacity-25">Hazardous</span>
+          <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25">General</span>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Recent Inferences Table -->
+<div class="eco-card">
+  <div class="eco-card-header">
+    <h5 class="eco-card-title">
+      <i class="bi bi-clock-history text-info"></i> Recent System Classifications Log
+    </h5>
+    <span class="badge bg-surface text-muted">Audit Records</span>
+  </div>
+
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Scanned Photo</th>
+          <th>Predicted Category</th>
+          <th>Confidence</th>
+          <th>Assigned Receptacle</th>
+          <th>Contributor</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for scan in recent_scans %}
+          <tr>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-file-earmark-image text-emerald-400 fs-5"></i>
+                <span class="small text-truncate" style="max-width: 160px;">{{ scan.image_filename }}</span>
+              </div>
+            </td>
+            <td>
+              <span class="badge {% if scan.predicted_category == 'organic' %}bg-success{% elif scan.predicted_category == 'recyclable' %}bg-primary{% elif scan.predicted_category == 'hazardous' %}bg-danger{% else %}bg-secondary{% endif %} text-capitalize">
+                {{ scan.predicted_category }}
+              </span>
+            </td>
+            <td>
+              <strong>{{ (scan.confidence_score * 100)|round(1) }}%</strong>
+            </td>
+            <td>
+              <small class="text-muted">{{ scan.recommended_bin_type }}</small>
+            </td>
+            <td>
+              <small>{{ scan.user.username if scan.user else 'Guest' }}</small>
+            </td>
+            <td>
+              <small class="text-muted">{{ scan.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="6" class="text-center py-4 text-muted">
+              No historical classifications recorded yet.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

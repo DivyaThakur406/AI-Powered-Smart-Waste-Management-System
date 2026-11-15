@@ -1,0 +1,270 @@
+import random
+from datetime import datetime
+from app.models import db, Bin, Zone, FillReading, Alert
+
+
+class BinService:
+    """Operations for smart bin management, sensor telemetry, and automated threshold alerts."""
+
+    @staticmethod
+    def get_all_bins(zone_id=None, waste_type=None, status=None, search=None):
+        query = Bin.query
+        if zone_id:
+            query = query.filter_by(zone_id=zone_id)
+        if waste_type:
+            query = query.filter_by(waste_type=waste_type)
+        if status:
+            query = query.filter_by(status=status)
+        if search:
+            query = query.filter(
+                (Bin.name.ilike(f"%{search}%")) |
+                (Bin.bin_code.ilike(f"%{search}%")) |
+                (Bin.address.ilike(f"%{search}%"))
+            )
+        return query.order_by(Bin.current_fill_level.desc()).all()
+
+    @staticmethod
+    def get_bin(bin_id):
+        return Bin.query.get_or_404(bin_id)
+
+    @staticmethod
+    def create_bin(data):
+        """Register a new smart bin in a zone."""
+        bin_code = data.get("bin_code", "").strip().upper()
+        if not bin_code:
+            raise ValueError("Bin code is required.")
+        if Bin.query.filter_by(bin_code=bin_code).first():
+            raise ValueError(f"Bin code '{bin_code}' is already registered.")
+
+        new_bin = Bin(
+            bin_code=bin_code,
+            zone_id=int(data["zone_id"]),
+            name=data.get("name", "").strip(),
+            waste_type=data.get("waste_type", "general"),
+            capacity_liters=float(data.get("capacity_liters", 120.0)),
+            current_fill_level=float(data.get("current_fill_level", 0.0)),
+            battery_level=float(data.get("battery_level", 100.0)),
+            latitude=float(data["latitude"]),
+            longitude=float(data["longitude"]),
+            address=data.get("address", "").strip(),
+            status=data.get("status", "active"),
+            last_reading_at=datetime.utcnow(),
+        )
+        new_bin.update_status_from_fill()
+        db.session.add(new_bin)
+        db.session.flush()
+
+        # Initial baseline reading
+        reading = FillReading(
+            bin_id=new_bin.id,
+            fill_level=new_bin.current_fill_level,
+            distance_cm=max(5.0, 100.0 - new_bin.current_fill_level),
+            battery_level=new_bin.battery_level,
+            timestamp=datetime.utcnow(),
+        )
+        db.session.add(reading)
+        db.session.commit()
+        return new_bin
+
+    @staticmethod
+    def update_fill_telemetry(bin_id, new_fill_level, battery_level=None):
+        """Update bin telemetry and auto-evaluate alert thresholds."""
+        smart_bin = Bin.query.get_or_404(bin_id)
+        smart_bin.current_fill_level = max(0.0, min(100.0, float(new_fill_level)))
+        if battery_level is not None:
+            smart_bin.battery_level = max(0.0, min(100.0, float(battery_level)))
+        smart_bin.last_reading_at = datetime.utcnow()
+        smart_bin.update_status_from_fill()
+
+        # Record time-series reading
+        reading = FillReading(
+            bin_id=smart_bin.id,
+            fill_level=smart_bin.current_fill_level,
+            distance_cm=max(5.0, 100.0 - smart_bin.current_fill_level),
+            battery_level=smart_bin.battery_level,
+            timestamp=datetime.utcnow(),
+        )
+        db.session.add(reading)
+
+        # Automated alert checking
+        now = datetime.utcnow()
+        if smart_bin.current_fill_level >= 85.0:
+            existing_alert = Alert.query.filter_by(
+                bin_id=smart_bin.id,
+                alert_type="overflow",
+                status="open"
+            ).first()
+            if not existing_alert:
+                alert = Alert(
+                    bin_id=smart_bin.id,
+                    zone_id=smart_bin.zone_id,
+                    alert_type="overflow",
+                    severity="critical" if smart_bin.current_fill_level >= 90.0 else "high",
+                    status="open",
+                    message=f"Critical overflow alert: {smart_bin.bin_code} ({smart_bin.name}) at {smart_bin.current_fill_level:.1f}% capacity. Immediate sanitation dispatch required.",
+                    triggered_at=now,
+                )
+                db.session.add(alert)
+        elif smart_bin.current_fill_level >= 70.0:
+            existing_alert = Alert.query.filter_by(
+                bin_id=smart_bin.id,
+                alert_type="near_full",
+                status="open"
+            ).first()
+            if not existing_alert:
+                alert = Alert(
+                    bin_id=smart_bin.id,
+                    zone_id=smart_bin.zone_id,
+                    alert_type="near_full",
+                    severity="medium",
+                    status="open",
+                    message=f"Near full warning: {smart_bin.bin_code} ({smart_bin.name}) has reached {smart_bin.current_fill_level:.1f}% capacity. Schedule collection route.",
+                    triggered_at=now,
+                )
+                db.session.add(alert)
+
+        # Low battery automated threshold check (<= 20%)
+        if smart_bin.battery_level <= 20.0:
+            existing_battery_alert = Alert.query.filter_by(
+                bin_id=smart_bin.id,
+                alert_type="battery_low",
+                status="open"
+            ).first()
+            if not existing_battery_alert:
+                alert = Alert(
+                    bin_id=smart_bin.id,
+                    zone_id=smart_bin.zone_id,
+                    alert_type="battery_low",
+                    severity="high" if smart_bin.battery_level <= 10.0 else "medium",
+                    status="open",
+                    message=f"Low battery warning: {smart_bin.bin_code} ({smart_bin.name}) sensor battery depleted to {smart_bin.battery_level:.1f}%. Maintenance required.",
+                    triggered_at=now,
+                )
+                db.session.add(alert)
+
+        # Sensor malfunction check (if maintenance status)
+        if smart_bin.status == "maintenance":
+            existing_sensor_alert = Alert.query.filter_by(
+                bin_id=smart_bin.id,
+                alert_type="sensor_fault",
+                status="open"
+            ).first()
+            if not existing_sensor_alert:
+                alert = Alert(
+                    bin_id=smart_bin.id,
+                    zone_id=smart_bin.zone_id,
+                    alert_type="sensor_fault",
+                    severity="high",
+                    status="open",
+                    message=f"Sensor malfunction: {smart_bin.bin_code} ({smart_bin.name}) ultrasonic telemetry offline or reading erratic.",
+                    triggered_at=now,
+                )
+                db.session.add(alert)
+
+        db.session.commit()
+        return smart_bin
+
+    @staticmethod
+    def ensure_realistic_alerts_seeded():
+        """Ensure SQLite contains realistic operational alerts across all 6 categories and statuses."""
+        from datetime import timedelta
+        open_count = Alert.query.filter(Alert.status.in_(["open", "acknowledged"])).count()
+        if open_count >= 4:
+            return  # Sufficient active operational alerts already present
+
+        bins = Bin.query.all()
+        if not bins:
+            return
+
+        bin_map = {b.bin_code: b for b in bins}
+        now = datetime.utcnow()
+
+        sample_alerts = [
+            {
+                "bin_code": "BIN-TCH-102",
+                "alert_type": "overflow",
+                "severity": "critical",
+                "status": "open",
+                "message": "Critical bin overflow: Software Campus Cafeteria receptacle has reached 88.0% capacity. Rapid sanitation pickup dispatched.",
+                "triggered_at": now - timedelta(minutes=24),
+            },
+            {
+                "bin_code": "BIN-CBD-002",
+                "alert_type": "near_full",
+                "severity": "medium",
+                "status": "acknowledged",
+                "message": "Near full warning: City Mall Food Court smart bin is at 76.0% capacity. Queued for scheduled afternoon collection.",
+                "triggered_at": now - timedelta(hours=1, minutes=15),
+            },
+            {
+                "bin_code": "BIN-TCH-102",
+                "alert_type": "battery_low",
+                "severity": "high",
+                "status": "open",
+                "message": "Low battery alert: Telemetry sensor cell on Software Campus Cafeteria dropped to 15.0%. Battery replacement needed.",
+                "triggered_at": now - timedelta(hours=2, minutes=30),
+            },
+            {
+                "bin_code": "BIN-CBD-003",
+                "alert_type": "sensor_fault",
+                "severity": "high",
+                "status": "open",
+                "message": "Sensor malfunction: Optical telemetry sensor on Civic Center Pedestrian Walkway reporting intermittent signal loss.",
+                "triggered_at": now - timedelta(hours=4, minutes=10),
+            },
+            {
+                "bin_code": "BIN-RES-201",
+                "alert_type": "illegal_dumping",
+                "severity": "critical",
+                "status": "open",
+                "message": "Illegal dumping event detected: Bulky commercial construction waste and furniture abandoned beside Pinecrest Community Park bin.",
+                "triggered_at": now - timedelta(minutes=55),
+            },
+            {
+                "bin_code": "BIN-RES-202",
+                "alert_type": "collection_delay",
+                "severity": "medium",
+                "status": "acknowledged",
+                "message": "Collection delay: Scheduled sanitation vehicle route on Maple Avenue delayed due to road maintenance.",
+                "triggered_at": now - timedelta(hours=3, minutes=45),
+            },
+        ]
+
+        for item in sample_alerts:
+            target_bin = bin_map.get(item["bin_code"]) or bins[0]
+            # Check if this exact alert type already exists in open/ack
+            existing = Alert.query.filter_by(
+                bin_id=target_bin.id,
+                alert_type=item["alert_type"],
+                status=item["status"]
+            ).first()
+            if not existing:
+                alt = Alert(
+                    bin_id=target_bin.id,
+                    zone_id=target_bin.zone_id,
+                    alert_type=item["alert_type"],
+                    severity=item["severity"],
+                    status=item["status"],
+                    message=item["message"],
+                    triggered_at=item["triggered_at"],
+                )
+                db.session.add(alt)
+
+        db.session.commit()
+
+    @staticmethod
+    def simulate_telemetry_wave():
+        """Simulate live IoT sensor updates across all active bins."""
+        bins = Bin.query.filter(Bin.status != "maintenance").all()
+        updated_count = 0
+        for b in bins:
+            # Random drift between +3% to +12%
+            delta = random.uniform(3.0, 12.0)
+            new_level = b.current_fill_level + delta
+            # If reaches > 100, clamp or wrap
+            if new_level > 100.0:
+                new_level = 100.0
+            new_battery = max(10.0, b.battery_level - random.uniform(0.1, 0.4))
+            BinService.update_fill_telemetry(b.id, new_level, new_battery)
+            updated_count += 1
+        return updated_count

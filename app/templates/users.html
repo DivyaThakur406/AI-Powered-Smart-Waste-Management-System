@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     USER MANAGEMENT (ADMIN ONLY)
+     ========================================================================= -->
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">User & Staff Access Management</h3>
+    <p class="text-muted small mb-0">Role-based access control, municipal dispatch crew profiles, and active account management.</p>
+  </div>
+  <button type="button" class="btn btn-emerald" data-bs-toggle="modal" data-bs-target="#newUserModal">
+    <i class="bi bi-person-plus"></i> Add User / Staff
+  </button>
+</div>
+
+<!-- Filters Toolbar -->
+<div class="eco-card mb-4 p-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="btn-group" role="group">
+      <a href="{{ url_for('views.user_management', role='all') }}" class="btn btn-sm {% if selected_role == 'all' %}btn-emerald{% else %}btn-surface{% endif %}">All Roles</a>
+      <a href="{{ url_for('views.user_management', role='admin') }}" class="btn btn-sm {% if selected_role == 'admin' %}btn-emerald{% else %}btn-surface{% endif %}">Administrators</a>
+      <a href="{{ url_for('views.user_management', role='staff') }}" class="btn btn-sm {% if selected_role == 'staff' %}btn-emerald{% else %}btn-surface{% endif %}">Sanitation Staff</a>
+      <a href="{{ url_for('views.user_management', role='citizen') }}" class="btn btn-sm {% if selected_role == 'citizen' %}btn-emerald{% else %}btn-surface{% endif %}">Citizens</a>
+    </div>
+    <div>
+      <span class="text-muted small"><i class="bi bi-people me-1"></i> Registered Accounts: {{ users|length }}</span>
+    </div>
+  </div>
+</div>
+
+<!-- Users Table -->
+<div class="eco-card">
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>User Account</th>
+          <th>Role</th>
+          <th>Contact Email</th>
+          <th>Phone</th>
+          <th>Assigned Zone</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+          <tr>
+            <td>
+              <div class="d-flex align-items-center gap-3">
+                <div class="user-avatar-sm">
+                  {{ u.full_name[:1].upper() }}
+                </div>
+                <div>
+                  <strong class="text-white">{{ u.full_name }}</strong>
+                  <br><small class="text-muted">@{{ u.username }}</small>
+                </div>
+              </div>
+            </td>
+            <td>
+              <span class="user-role-badge role-{{ u.role }}">{{ u.role }}</span>
+            </td>
+            <td>
+              <small>{{ u.email }}</small>
+            </td>
+            <td>
+              <small class="text-muted">{{ u.phone or 'Not provided' }}</small>
+            </td>
+            <td>
+              <span class="badge bg-surface">{{ u.zone.name if u.zone else 'All Zones' }}</span>
+            </td>
+            <td>
+              {% if u.is_active %}
+                <span class="badge badge-normal"><i class="bi bi-check-circle"></i> Active</span>
+              {% else %}
+                <span class="badge badge-overflow"><i class="bi bi-slash-circle"></i> Inactive</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if u.id != current_user.id %}
+                <div class="d-flex gap-1">
+                  <form method="POST" action="{{ url_for('views.toggle_user_status', user_id=u.id) }}">
+                    <button type="submit" class="btn btn-sm {% if u.is_active %}btn-surface text-warning{% else %}btn-emerald{% endif %} py-1 px-2" style="font-size: 0.78rem;">
+                      {% if u.is_active %}Deactivate{% else %}Activate{% endif %}
+                    </button>
+                  </form>
+                  <form method="POST" action="{{ url_for('views.delete_user', user_id=u.id) }}" onsubmit="return confirm('Permanently delete user {{ u.username }}?');">
+                    <button type="submit" class="btn btn-sm btn-surface text-danger py-1 px-2" style="font-size: 0.78rem;" title="Delete User">
+                      <i class="bi bi-trash3"></i>
+                    </button>
+                  </form>
+                </div>
+              {% else %}
+                <span class="text-muted small">Current Session</span>
+              {% endif %}
+            </td>
+
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="7" class="text-center py-5 text-muted">
+              No users found matching current criteria.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add User Modal -->
+<div class="modal fade" id="newUserModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content modal-content-custom">
+      <div class="modal-header modal-header-custom">
+        <h5 class="modal-title fs-6"><i class="bi bi-person-plus text-emerald-400 me-2"></i> Register New User Account</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" action="{{ url_for('views.create_user') }}">
+        <div class="modal-body p-4">
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label-custom">Username *</label>
+              <input type="text" name="username" class="form-control-custom" placeholder="e.g. driver_mike" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-custom">Full Name *</label>
+              <input type="text" name="full_name" class="form-control-custom" placeholder="e.g. Michael Thorne" required>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label-custom">Email Address *</label>
+              <input type="email" name="email" class="form-control-custom" placeholder="e.g. mike@ecosmart.gov" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-custom">Phone Number</label>
+              <input type="text" name="phone" class="form-control-custom" placeholder="+1-555-0182">
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label-custom">Role Assignment *</label>
+              <select name="role" class="form-control-custom" required>
+                <option value="staff">Sanitation Staff / Collector</option>
+                <option value="admin">Administrator</option>
+                <option value="citizen">Citizen</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-custom">Assigned Municipal Zone</label>
+              <select name="zone_id" class="form-control-custom">
+                <option value="">All Zones / Unrestricted</option>
+                {% for z in zones %}
+                  <option value="{{ z.id }}">{{ z.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label-custom">Initial Password *</label>
+            <input type="text" name="password" class="form-control-custom" value="EcoSmart@2026" required>
+            <small class="text-muted">The user can modify their password in Profile & Settings.</small>
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-custom">
+          <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-emerald"><i class="bi bi-check2"></i> Create Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

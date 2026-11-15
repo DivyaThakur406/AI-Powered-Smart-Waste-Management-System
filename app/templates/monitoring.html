@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     LIVE TELEMETRY & GIS MAP MONITORING
+     ========================================================================= -->
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Live GIS Sensor Monitoring</h3>
+    <p class="text-muted small mb-0">Interactive municipal GIS map showing real-time fill capacities, battery voltage, and critical alert hotspots.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
+      <button type="submit" class="btn btn-surface">
+        <i class="bi bi-arrow-clockwise text-emerald-400"></i> Refresh Sensor Signals
+      </button>
+    </form>
+    <a href="{{ url_for('views.alerts') }}" class="btn btn-emerald">
+      <i class="bi bi-bell"></i> Active Alerts ({{ critical_bins|length }})
+    </a>
+  </div>
+</div>
+
+<!-- Telemetry Gauge Bar -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-emerald">
+        <i class="bi bi-broadcast"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-emerald-400">{{ bins|length }}</div>
+        <div class="kpi-label">Active Transmitters</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-3 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-red">
+        <i class="bi bi-exclamation-triangle"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-danger">{{ critical_bins|length }}</div>
+        <div class="kpi-label">Overflowing (Immediate)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-3 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-amber">
+        <i class="bi bi-hourglass-split"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-warning">{{ near_full_bins|length }}</div>
+        <div class="kpi-label">Near Full (70-84%)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-3 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-blue">
+        <i class="bi bi-geo"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-info">{{ zones|length }}</div>
+        <div class="kpi-label">Monitored Sectors</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- GIS Map Container & Live Telemetry Feed -->
+<div class="row g-3 mb-4">
+  
+  <!-- Leaflet Map -->
+  <div class="col-lg-8">
+    <div class="eco-card p-0 overflow-hidden" style="min-height: 520px; display: flex; flex-direction: column;">
+      <div class="p-3 border-bottom border-secondary border-opacity-10 d-flex justify-content-between align-items-center">
+        <h5 class="eco-card-title mb-0">
+          <i class="bi bi-map text-emerald-400"></i> Municipal Smart Bin Network
+        </h5>
+        <div class="d-flex align-items-center gap-3 small">
+          <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #10b981;"></span>Normal</div>
+          <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #fbbf24;"></span>Near Full</div>
+          <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #ef4444;"></span>Overflow</div>
+        </div>
+      </div>
+      <div id="smartBinMap" style="flex: 1; min-height: 460px; width: 100%; z-index: 1;"></div>
+    </div>
+  </div>
+
+  <!-- Live Telemetry Stream / Hotspots -->
+  <div class="col-lg-4">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-radar text-danger"></i> Overflow Dispatches
+        </h5>
+        <span class="badge bg-danger bg-opacity-25 text-danger border border-danger border-opacity-25">Priority</span>
+      </div>
+
+      <div class="list-group list-group-flush bg-transparent">
+        {% for b in critical_bins %}
+          <div class="list-group-item bg-transparent text-white px-0 py-3 border-secondary border-opacity-10">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <strong>{{ b.bin_code }}</strong>
+              <span class="badge badge-overflow">{{ b.current_fill_level }}% FULL</span>
+            </div>
+            <p class="small text-muted mb-2">{{ b.name }} &bull; {{ b.address }}</p>
+            <div class="fill-progress-track mb-2">
+              <div class="fill-progress-bar bar-overflow" style="width: {{ b.current_fill_level }}%;"></div>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <small class="text-secondary"><i class="bi bi-battery-charging"></i> {{ b.battery_level }}%</small>
+              <a href="{{ url_for('views.collections') }}" class="btn btn-sm btn-emerald py-1 px-2" style="font-size: 0.75rem;">
+                <i class="bi bi-truck"></i> Dispatch Crew
+              </a>
+            </div>
+          </div>
+        {% else %}
+          <div class="text-center py-5 text-muted">
+            <i class="bi bi-check2-circle text-success fs-1 d-block mb-2"></i>
+            No critical overflows right now. All bins are within safe operational capacities.
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // Center coordinates (Metro Smart City)
+  const defaultLat = 12.9716;
+  const defaultLng = 77.5946;
+
+  // Initialize Leaflet Map
+  const map = L.map("smartBinMap", {
+    zoomControl: true,
+    scrollWheelZoom: true
+  }).setView([defaultLat, defaultLng], 14);
+
+  // CartoDB Dark Matter Tiles for consistent dark SaaS aesthetic
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+    attribution: '&copy; <a href="https://carto.com/">CartoDB</a>',
+    maxZoom: 19
+  }).addTo(map);
+
+  // Markers for each bin
+  const binsData = [
+    {% for b in bins %}
+      {
+        code: {{ b.bin_code | tojson }},
+        name: {{ b.name | tojson }},
+        type: {{ b.waste_type | tojson }},
+        fill: {{ b.current_fill_level }},
+        battery: {{ b.battery_level }},
+        address: {{ (b.address or b.name) | tojson }},
+        lat: {{ b.latitude }},
+        lng: {{ b.longitude }},
+        status: {{ b.status | tojson }}
+      },
+    {% endfor %}
+  ];
+
+  binsData.forEach(bin => {
+    let markerColor = "#10b981"; // normal
+    if (bin.fill >= 85) {
+      markerColor = "#ef4444"; // overflow
+    } else if (bin.fill >= 70) {
+      markerColor = "#fbbf24"; // near full
+    }
+
+    const circleMarker = L.circleMarker([bin.lat, bin.lng], {
+      radius: bin.fill >= 85 ? 10 : 8,
+      fillColor: markerColor,
+      color: "#ffffff",
+      weight: 1.5,
+      opacity: 1,
+      fillOpacity: 0.85
+    }).addTo(map);
+
+    const popupHtml = `
+      <div style="color: #0b1426; font-family: 'Inter', sans-serif; font-size: 13px; line-height: 1.4;">
+        <strong style="font-size: 14px;">${bin.code}</strong> (${bin.type.toUpperCase()})<br>
+        <span style="color: #64748b;">${bin.name}</span><br>
+        <hr style="margin: 6px 0; border: none; border-top: 1px solid #e2e8f0;">
+        <strong>Fill Capacity:</strong> <span style="color: ${markerColor}; font-weight: bold;">${bin.fill}%</span><br>
+        <strong>Battery:</strong> ${bin.battery}%<br>
+        <strong>Status:</strong> ${bin.status.toUpperCase()}<br>
+        <small style="color: #64748b;">${bin.address}</small>
+      </div>
+    `;
+
+    circleMarker.bindPopup(popupHtml);
+  });
+});
+</script>
+{% endblock %}

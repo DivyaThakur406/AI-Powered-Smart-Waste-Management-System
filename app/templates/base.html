@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ page_title }} | ECO-SMART Municipal Platform</title>
+
+  <!-- Typography: Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Bootstrap 5.3.3 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- Bootstrap Icons 1.11.3 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+  <!-- Leaflet GIS Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Custom Dark Navy & Emerald Green CSS -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+<div class="app-wrapper">
+
+  <!-- =========================================================================
+       SIDEBAR NAVIGATION
+       ========================================================================= -->
+  <aside class="app-sidebar">
+    <div class="sidebar-header">
+      <a href="{{ url_for('views.dashboard') }}" class="brand-badge">
+        <div class="brand-icon-box">
+          <i class="bi bi-recycle"></i>
+        </div>
+        <div>
+          <h1 class="brand-title">ECO-<span>SMART</span></h1>
+          <small class="text-secondary" style="font-size: 0.68rem; letter-spacing: 0.05em; text-transform: uppercase;">Smart City Waste OS</small>
+        </div>
+      </a>
+    </div>
+
+    <div class="sidebar-menu">
+      <div class="menu-label">Dashboards</div>
+      <a href="{{ url_for('views.dashboard') }}" class="nav-link-custom {% if request.path.endswith('/dashboard') or request.path == '/' %}active{% endif %}">
+        <i class="bi bi-grid-1x2-fill"></i>
+        <span>Overview</span>
+      </a>
+
+      <div class="menu-label">AI & Core Logistics</div>
+      <a href="{{ url_for('views.waste_classifier') }}" class="nav-link-custom {% if request.path == '/scanner' %}active{% endif %}">
+        <i class="bi bi-camera-fill"></i>
+        <span>AI Waste Scanner</span>
+      </a>
+
+      <a href="{{ url_for('views.bins') }}" class="nav-link-custom {% if request.path == '/bins' %}active{% endif %}">
+        <i class="bi bi-trash3-fill"></i>
+        <span>Smart Bins</span>
+      </a>
+
+      <a href="{{ url_for('views.live_monitoring') }}" class="nav-link-custom {% if request.path == '/monitoring' %}active{% endif %}">
+        <i class="bi bi-activity"></i>
+        <span>Live Monitoring</span>
+      </a>
+
+      <a href="{{ url_for('views.alerts') }}" class="nav-link-custom {% if request.path == '/alerts' %}active{% endif %}">
+        <i class="bi bi-bell-fill"></i>
+        <span>Alerts</span>
+        {% if open_alerts_count > 0 %}
+          <span class="nav-badge-alert">{{ open_alerts_count }}</span>
+        {% endif %}
+      </a>
+
+      <a href="{{ url_for('views.collections') }}" class="nav-link-custom {% if request.path == '/collections' %}active{% endif %}">
+        <i class="bi bi-truck"></i>
+        <span>Collections</span>
+      </a>
+
+      <div class="menu-label">Insights & Field Ops</div>
+      <a href="{{ url_for('views.analytics') }}" class="nav-link-custom {% if request.path == '/analytics' %}active{% endif %}">
+        <i class="bi bi-bar-chart-fill"></i>
+        <span>Analytics</span>
+      </a>
+
+      <a href="{{ url_for('views.reports') }}" class="nav-link-custom {% if request.path == '/reports' %}active{% endif %}">
+        <i class="bi bi-flag-fill"></i>
+        <span>Reports</span>
+      </a>
+
+      {% if current_user.is_authenticated and current_user.is_admin %}
+      <div class="menu-label">System Administration</div>
+      <a href="{{ url_for('views.user_management') }}" class="nav-link-custom {% if request.path == '/users' %}active{% endif %}">
+        <i class="bi bi-people-fill"></i>
+        <span>User Management</span>
+      </a>
+      {% endif %}
+
+      <div class="menu-label">Preferences</div>
+      <a href="{{ url_for('views.settings') }}" class="nav-link-custom {% if request.path == '/settings' %}active{% endif %}">
+        <i class="bi bi-gear-fill"></i>
+        <span>Settings</span>
+      </a>
+    </div>
+
+    <!-- Sidebar User Footer -->
+    <div class="sidebar-footer">
+      {% if current_user.is_authenticated %}
+      <div class="user-snippet">
+        <a href="{{ url_for('views.settings') }}" class="d-flex align-items-center gap-2 text-decoration-none flex-grow-1 overflow-hidden" title="View Profile & Settings">
+          <div class="user-avatar-sm">
+            {{ current_user.full_name[:1].upper() if current_user.full_name else 'U' }}
+          </div>
+          <div class="user-meta overflow-hidden">
+            <p class="user-name-label text-truncate mb-0">{{ current_user.full_name }}</p>
+            <div class="d-flex align-items-center gap-1">
+              <span class="user-role-badge role-{{ current_user.role }}">{{ current_user.role }}</span>
+              <span class="text-muted small text-truncate" style="font-size: 0.72rem;">@{{ current_user.username }}</span>
+            </div>
+          </div>
+        </a>
+        <a href="{{ url_for('auth.logout') }}" class="text-secondary ms-2" title="Sign Out">
+          <i class="bi bi-box-arrow-right fs-5"></i>
+        </a>
+      </div>
+      {% else %}
+      <a href="{{ url_for('auth.login') }}" class="btn btn-emerald w-100 py-2">
+        <i class="bi bi-box-arrow-in-right"></i> Sign In
+      </a>
+      {% endif %}
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       MAIN CONTENT CONTAINER
+       ========================================================================= -->
+  <main class="app-main">
+    
+    <!-- Topbar Header -->
+    <header class="app-topbar">
+      <div class="d-flex align-items-center gap-3">
+        <button class="topbar-icon-btn d-lg-none" id="sidebarToggle" aria-label="Toggle Navigation">
+          <i class="bi bi-list fs-5"></i>
+        </button>
+        <h2 class="page-headline">{{ page_title }}</h2>
+      </div>
+
+      <div class="topbar-actions">
+        <!-- Quick Demo Switcher -->
+        <div class="dropdown quick-switch-dropdown d-none d-sm-block">
+          <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown">
+            <i class="bi bi-person-badge text-emerald-400"></i>
+            <span>Switch Role: <strong>{{ current_user.role.capitalize() if current_user.is_authenticated else 'Guest' }}</strong></span>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end shadow">
+            <li><h6 class="dropdown-header">Fast Demo Account Switcher</h6></li>
+            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_role', role='admin') }}"><span class="badge bg-success">Admin</span> Dr. Eleanor Vance</a></li>
+            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_role', role='staff') }}"><span class="badge bg-primary">Staff</span> John Reynolds (Driver)</a></li>
+            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_role', role='citizen') }}"><span class="badge bg-secondary">Citizen</span> Alice Wonder</a></li>
+          </ul>
+        </div>
+
+        <!-- Notification Bell -->
+        <a href="{{ url_for('views.alerts') }}" class="topbar-icon-btn" title="System Alerts">
+          <i class="bi bi-bell"></i>
+          {% if open_alerts_count > 0 %}
+            <span class="badge-dot"></span>
+          {% endif %}
+        </a>
+
+        {% if current_user.is_authenticated %}
+        <!-- User Profile Pill / Menu -->
+        <div class="dropdown">
+          <button class="btn btn-outline-secondary btn-sm dropdown-toggle d-flex align-items-center gap-2 text-white border-secondary border-opacity-25 py-1 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="background-color: var(--bg-surface);">
+            <span style="width: 28px; height: 28px; font-size: 0.8rem; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--emerald-600), var(--emerald-400)); color: white; font-weight: 700;">
+              {{ current_user.full_name[:1].upper() if current_user.full_name else 'U' }}
+            </span>
+            <span class="d-none d-md-inline text-start lh-1">
+              <span class="d-block fw-semibold small text-white">{{ current_user.full_name }}</span>
+              <span class="text-emerald-400" style="font-size: 0.72rem;">@{{ current_user.username }}</span>
+            </span>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end shadow">
+            <li><h6 class="dropdown-header text-muted small pb-1">Signed in as <strong>@{{ current_user.username }}</strong></h6></li>
+            <li>
+              <div class="px-3 py-1 small text-muted">
+                <div class="text-truncate" style="max-width: 200px;">{{ current_user.email }}</div>
+                <span class="user-role-badge role-{{ current_user.role }} mt-1 d-inline-block">{{ current_user.role.upper() }}</span>
+              </div>
+            </li>
+            <li><hr class="dropdown-divider border-secondary border-opacity-25 my-1"></li>
+            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('views.settings') }}"><i class="bi bi-person-gear text-emerald-400"></i> Account Profile & Settings</a></li>
+            <li><hr class="dropdown-divider border-secondary border-opacity-25 my-1"></li>
+            <li><a class="dropdown-item d-flex align-items-center gap-2 text-danger" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-right"></i> Sign Out</a></li>
+          </ul>
+        </div>
+        {% endif %}
+
+        <!-- Quick AI Scanner Link -->
+        <a href="{{ url_for('views.waste_classifier') }}" class="btn btn-emerald d-none d-md-inline-flex">
+          <i class="bi bi-camera"></i> AI Scanner
+        </a>
+      </div>
+    </header>
+
+    <!-- Page Content Body -->
+    <div class="page-content">
+      
+      <!-- Flash Alert Notifications -->
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category if category != 'message' else 'info' }} alert-dismissible fade show d-flex align-items-center gap-2 mb-4" role="alert">
+              <i class="bi {% if category == 'success' %}bi-check-circle-fill{% elif category == 'danger' %}bi-exclamation-triangle-fill{% elif category == 'warning' %}bi-exclamation-circle-fill{% else %}bi-info-circle-fill{% endif %} fs-5"></i>
+              <div>{{ message }}</div>
+              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <!-- Page Specific Content -->
+      {% block content %}{% endblock %}
+
+    </div>
+
+    <!-- Minimal Modern Footer -->
+    <footer class="px-4 py-3 border-top border-secondary border-opacity-10 text-muted d-flex justify-content-between align-items-center small">
+      <div>&copy; {{ current_year }} <strong>ECO-SMART</strong> &bull; Municipal Solid Waste Segregation & IoT Monitoring</div>
+      <div class="d-flex gap-3">
+        <a href="{{ url_for('api.health_check') }}" target="_blank" class="text-secondary text-decoration-none"><i class="bi bi-heart-pulse text-success me-1"></i> API Health</a>
+        <a href="{{ url_for('views.settings') }}" class="text-secondary text-decoration-none">Documentation</a>
+      </div>
+    </footer>
+
+  </main>
+</div>
+
+<!-- Bootstrap 5.3.3 Bundle JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Chart.js 4.4 CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Leaflet GIS Map JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<!-- Custom JS -->
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block extra_js %}{% endblock %}
+
+</body>
+</html>

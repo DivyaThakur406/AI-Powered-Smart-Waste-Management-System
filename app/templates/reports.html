@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     CITIZEN & FIELD INCIDENT REPORTS
+     ========================================================================= -->
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Citizen & Field Incident Reports</h3>
+    <p class="text-muted small mb-0">Public reports of overflowing bins, damaged sensors, and illegal dumping incidents.</p>
+  </div>
+  <button type="button" class="btn btn-emerald" data-bs-toggle="modal" data-bs-target="#newReportModal">
+    <i class="bi bi-flag"></i> Submit New Report
+  </button>
+</div>
+
+<!-- Filters Toolbar -->
+<div class="eco-card mb-4 p-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="btn-group" role="group">
+      <a href="{{ url_for('views.reports', status='all') }}" class="btn btn-sm {% if selected_status == 'all' %}btn-emerald{% else %}btn-surface{% endif %}">All Reports</a>
+      <a href="{{ url_for('views.reports', status='pending') }}" class="btn btn-sm {% if selected_status == 'pending' %}btn-emerald{% else %}btn-surface{% endif %}">Pending</a>
+      <a href="{{ url_for('views.reports', status='investigating') }}" class="btn btn-sm {% if selected_status == 'investigating' %}btn-emerald{% else %}btn-surface{% endif %}">Investigating</a>
+      <a href="{{ url_for('views.reports', status='resolved') }}" class="btn btn-sm {% if selected_status == 'resolved' %}btn-emerald{% else %}btn-surface{% endif %}">Resolved</a>
+    </div>
+    <div>
+      <span class="text-muted small">Total Incident Filings: {{ reports|length }}</span>
+    </div>
+  </div>
+</div>
+
+<!-- Reports Table -->
+<div class="eco-card">
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Incident Type</th>
+          <th>Description & Photo</th>
+          <th>Bin / Location</th>
+          <th>Reported By</th>
+          <th>Logged At</th>
+          <th>Status</th>
+          <th>Admin Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rep in reports %}
+          <tr>
+            <td>
+              <span class="badge {% if rep.report_type == 'overflow' %}bg-danger{% elif rep.report_type == 'illegal_dumping' %}bg-warning text-dark{% elif rep.report_type == 'damage' %}bg-primary{% else %}bg-secondary{% endif %} text-uppercase" style="font-size: 0.7rem;">
+                {{ rep.report_type.replace('_', ' ') }}
+              </span>
+            </td>
+            <td>
+              <p class="mb-1 text-white fw-semibold small">{{ rep.description }}</p>
+              {% if rep.image_filename %}
+                <a href="{{ url_for('static', filename='uploads/reports/' + rep.image_filename) }}" target="_blank" class="small text-emerald-400 text-decoration-none">
+                  <i class="bi bi-image"></i> View Attached Photo
+                </a>
+              {% endif %}
+              {% if rep.admin_notes %}
+                <div class="small text-muted mt-1 bg-surface p-1 rounded">
+                  <i class="bi bi-chat-left-text text-secondary me-1"></i> Admin: {{ rep.admin_notes }}
+                </div>
+              {% endif %}
+            </td>
+            <td>
+              <strong>{{ rep.bin.bin_code if rep.bin else 'Field Report' }}</strong>
+              <br><small class="text-muted">{{ rep.zone.name if rep.zone else (rep.bin.zone.name if rep.bin and rep.bin.zone else 'Zone') }}</small>
+            </td>
+            <td>
+              <small>{{ rep.user.full_name if rep.user else 'Anonymous Citizen' }}</small>
+            </td>
+            <td>
+              <small>{{ rep.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+            </td>
+            <td>
+              <span class="badge {% if rep.status == 'resolved' %}badge-normal{% elif rep.status == 'investigating' %}badge-near-full{% elif rep.status == 'pending' %}badge-overflow{% else %}badge-maintenance{% endif %} text-uppercase" style="font-size: 0.72rem;">
+                {{ rep.status }}
+              </span>
+            </td>
+            <td>
+              {% if current_user.is_admin %}
+                <button type="button" class="btn btn-sm btn-surface py-1" data-bs-toggle="modal" data-bs-target="#updateReportModal{{ rep.id }}">
+                  <i class="bi bi-pencil-square"></i> Review
+                </button>
+
+                <!-- Update Status Modal (Admin) -->
+                <div class="modal fade" id="updateReportModal{{ rep.id }}" tabindex="-1" aria-hidden="true">
+                  <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content modal-content-custom">
+                      <div class="modal-header modal-header-custom">
+                        <h5 class="modal-title fs-6"><i class="bi bi-shield-check text-emerald-400 me-2"></i> Review Report #{{ rep.id }}</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                      </div>
+                      <form method="POST" action="{{ url_for('views.update_report_status', report_id=rep.id) }}">
+                        <div class="modal-body p-4">
+                          <div class="mb-3">
+                            <label class="form-label-custom">Investigation Status *</label>
+                            <select name="status" class="form-control-custom" required>
+                              <option value="pending" {% if rep.status == 'pending' %}selected{% endif %}>Pending Review</option>
+                              <option value="investigating" {% if rep.status == 'investigating' %}selected{% endif %}>Investigating / Crew Dispatched</option>
+                              <option value="resolved" {% if rep.status == 'resolved' %}selected{% endif %}>Resolved</option>
+                              <option value="dismissed" {% if rep.status == 'dismissed' %}selected{% endif %}>Dismissed (Duplicate / Inaccurate)</option>
+                            </select>
+                          </div>
+                          <div class="mb-2">
+                            <label class="form-label-custom">Admin Resolution Notes</label>
+                            <textarea name="admin_notes" class="form-control-custom" rows="3" placeholder="Action taken, e.g. Crew cleaned overflow, replaced lid sensor...">{{ rep.admin_notes or '' }}</textarea>
+                          </div>
+                        </div>
+                        <div class="modal-footer modal-footer-custom">
+                          <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+                          <button type="submit" class="btn btn-emerald">Save Resolution</button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                </div>
+              {% else %}
+                <small class="text-muted">Staff logged</small>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="7" class="text-center py-5 text-muted">
+              <i class="bi bi-flag fs-2 d-block mb-2"></i>
+              No incident reports found matching current criteria.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Submit Incident Report Modal -->
+<div class="modal fade" id="newReportModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content modal-content-custom">
+      <div class="modal-header modal-header-custom">
+        <h5 class="modal-title fs-6"><i class="bi bi-flag-fill text-danger me-2"></i> File Waste Incident / Overflow Report</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" action="{{ url_for('views.create_report') }}" enctype="multipart/form-data">
+        <div class="modal-body p-4">
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label-custom">Incident Nature *</label>
+              <select name="report_type" class="form-control-custom" required>
+                <option value="overflow">Overflowing Waste Bin</option>
+                <option value="damage">Vandalized or Damaged Receptacle</option>
+                <option value="illegal_dumping">Illegal Dumping on Street</option>
+                <option value="missed_pickup">Missed Scheduled Collection</option>
+                <option value="general">Other Environmental Issue</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-custom">Municipal Zone *</label>
+              <select name="zone_id" class="form-control-custom" required>
+                {% for z in zones %}
+                  <option value="{{ z.id }}">{{ z.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label-custom">Associate with Smart Bin (Optional)</label>
+            <select name="bin_id" class="form-control-custom">
+              <option value="">No specific bin (Open Street / Area Issue)</option>
+              {% for b in bins %}
+                <option value="{{ b.id }}">{{ b.bin_code }} - {{ b.name }} ({{ b.address }})</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label-custom">Detailed Incident Description *</label>
+            <textarea name="description" class="form-control-custom" rows="3" placeholder="Describe the location, overflowing trash volume, or safety hazards..." required></textarea>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label-custom">Photo Evidence Attachment (Optional)</label>
+            <input type="file" name="photo" accept="image/*" class="form-control-custom">
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-custom">
+          <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-emerald"><i class="bi bi-send"></i> Submit Incident Report</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

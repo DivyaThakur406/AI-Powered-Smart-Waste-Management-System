@@ -1,0 +1,942 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     URBAN INTELLIGENCE COMMAND CENTER: OPERATIONAL ALERTS & OVERFLOW EVENTS
+     ========================================================================= -->
+
+<!-- Command Center Top Bar -->
+<div class="command-header mb-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+    <div>
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <span class="badge-urban-kicker"><i class="bi bi-radar me-1"></i>COMMAND CONSOLE</span>
+        <span class="status-live-pill">
+          <span class="live-radar-ping"></span>
+          <span>LIVE MONITORING</span>
+        </span>
+      </div>
+      <h2 class="page-headline text-white fw-bold mb-1">Operational Alerts & Overflow Events</h2>
+      <p class="text-muted small mb-0">Urban IoT sensor mesh &bull; Automated threshold anomaly detection & municipal dispatch</p>
+    </div>
+
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <!-- Live Real-Time Digital Clock -->
+      <div class="hud-clock-box d-none d-md-flex align-items-center gap-2">
+        <i class="bi bi-clock-history fs-5 text-info"></i>
+        <div>
+          <div class="hud-clock-time" id="commandClock">--:--:-- UTC</div>
+          <div class="hud-clock-date" id="commandDate">---- --, ----</div>
+        </div>
+      </div>
+
+      <!-- Notification Indicator Badge -->
+      <div class="hud-notif-pill" title="{{ summary_stats.active }} active incidents requiring attention">
+        <i class="bi bi-bell-fill text-warning"></i>
+        <span class="hud-notif-count">{{ summary_stats.active }}</span>
+        <span class="d-none d-sm-inline small text-muted">Active</span>
+      </div>
+
+      <!-- Live Sync Control -->
+      <button class="btn btn-urban-refresh" id="btnRefreshPage" title="Synchronize telemetry data" onclick="handleMeshSync()">
+        <i class="bi bi-arrow-repeat" id="refreshIcon"></i>
+        <span class="d-none d-sm-inline ms-1">Sync Mesh</span>
+      </button>
+
+      {% if current_user.role in ['admin', 'staff'] %}
+      <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
+        <button type="submit" class="btn btn-urban-sim" title="Inject simulated telemetry sensor wave">
+          <i class="bi bi-broadcast"></i>
+          <span class="d-none d-md-inline ms-1">Simulate Wave</span>
+        </button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     1. DISTINCTIVE KPI COMMAND NODES (ANALYTICS OVERVIEW)
+     ========================================================================= -->
+<div class="row g-3 mb-4">
+  <!-- Total Alerts -->
+  <div class="col-6 col-xl-3">
+    <a href="{{ url_for('views.alerts', status='all') }}" class="text-decoration-none">
+      <div class="kpi-command-node node-cyan h-100">
+        <div class="node-header">
+          <div>
+            <div class="node-label">TOTAL ALERTS</div>
+            <div class="node-metric text-white">{{ summary_stats.total }}</div>
+          </div>
+          <div class="node-icon-box" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8;">
+            <i class="bi bi-cpu-fill"></i>
+          </div>
+        </div>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+          <span class="badge-trend-neutral">
+            <i class="bi bi-activity"></i> All-Time Incidents
+          </span>
+          <small class="text-muted" style="font-size: 0.72rem;">SQLite Verified</small>
+        </div>
+      </div>
+    </a>
+  </div>
+
+  <!-- Active / Open Alerts -->
+  <div class="col-6 col-xl-3">
+    <a href="{{ url_for('views.alerts', status='open') }}" class="text-decoration-none">
+      <div class="kpi-command-node node-danger h-100">
+        <div class="node-header">
+          <div>
+            <div class="node-label text-danger">OPEN ALERTS</div>
+            <div class="node-metric text-danger">{{ summary_stats.open }}</div>
+          </div>
+          <div class="node-icon-box" style="background: rgba(239, 68, 68, 0.15); color: #f87171;">
+            <i class="bi bi-exclamation-octagon-fill"></i>
+          </div>
+        </div>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+          <span class="badge-trend-danger">
+            <i class="bi bi-arrow-up-right"></i> {{ summary_stats.active }} Active Dispatches
+          </span>
+          <small class="text-muted" style="font-size: 0.72rem;">{{ summary_stats.acknowledged }} Ack</small>
+        </div>
+      </div>
+    </a>
+  </div>
+
+  <!-- Critical Alerts -->
+  <div class="col-6 col-xl-3">
+    <a href="{{ url_for('views.alerts', severity='critical') }}" class="text-decoration-none">
+      <div class="kpi-command-node node-warning h-100">
+        <div class="node-header">
+          <div>
+            <div class="node-label">CRITICAL ALERTS</div>
+            <div class="node-metric text-danger">{{ summary_stats.critical }}</div>
+          </div>
+          <div class="node-icon-box" style="background: rgba(249, 115, 22, 0.15); color: #fb923c;">
+            <i class="bi bi-shield-exclamation"></i>
+          </div>
+        </div>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+          <span class="badge-trend-hazard">
+            <i class="bi bi-lightning-charge-fill"></i> Immediate Action
+          </span>
+          <small class="text-muted" style="font-size: 0.72rem;">&ge;85% Overflow</small>
+        </div>
+      </div>
+    </a>
+  </div>
+
+  <!-- Resolved Alerts -->
+  <div class="col-6 col-xl-3">
+    <a href="{{ url_for('views.alerts', status='resolved') }}" class="text-decoration-none">
+      <div class="kpi-command-node node-emerald h-100">
+        <div class="node-header">
+          <div>
+            <div class="node-label">RESOLVED ALERTS</div>
+            <div class="node-metric text-emerald-400">{{ summary_stats.resolved }}</div>
+          </div>
+          <div class="node-icon-box" style="background: rgba(16, 185, 129, 0.15); color: #10b981;">
+            <i class="bi bi-check2-circle"></i>
+          </div>
+        </div>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+          <span class="badge-trend-success">
+            <i class="bi bi-shield-check"></i> {{ summary_stats.resolution_rate }}% Resolution
+          </span>
+          <small class="text-muted" style="font-size: 0.72rem;">Audited & Cleared</small>
+        </div>
+      </div>
+    </a>
+  </div>
+</div>
+
+<!-- =========================================================================
+     2. VISUAL ANALYTICS: CHARTS & FLEET TELEMETRY HEALTH
+     ========================================================================= -->
+<div class="row g-3 mb-4">
+  <!-- Alerts Over Time Line Chart -->
+  <div class="col-lg-7 col-xl-8">
+    <div class="urban-chart-card">
+      <div class="urban-chart-header">
+        <div>
+          <div class="chart-title text-white">
+            <i class="bi bi-graph-up text-cyan-400 me-1"></i> Incident Velocity & Anomaly Trends
+          </div>
+          <div class="chart-subtitle">7-day rolling sensor alert timeline</div>
+        </div>
+        <span class="badge bg-surface border border-secondary border-opacity-25 text-info small">
+          <i class="bi bi-activity me-1"></i> Live Waveform
+        </span>
+      </div>
+      <div style="position: relative; height: 210px; width: 100%;">
+        <canvas id="alertsTimelineChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alert Distribution Donut Chart -->
+  <div class="col-lg-5 col-xl-4">
+    <div class="urban-chart-card">
+      <div class="urban-chart-header">
+        <div>
+          <div class="chart-title text-white">
+            <i class="bi bi-pie-chart text-emerald-400 me-1"></i> Anomaly Distribution by Category
+          </div>
+          <div class="chart-subtitle">Classification across 6 telemetry streams</div>
+        </div>
+        <span class="badge bg-surface border border-secondary border-opacity-25 text-emerald-400 small">
+          6 Streams
+        </span>
+      </div>
+      <div style="position: relative; height: 210px; width: 100%;">
+        <canvas id="alertDistributionDonut"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Waste Bin Fleet Health Indicator Strip -->
+<div class="fleet-health-strip mb-4">
+  <div class="d-flex align-items-center gap-3">
+    <div class="user-avatar-sm" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8;">
+      <i class="bi bi-trash3"></i>
+    </div>
+    <div>
+      <span class="small text-muted d-block" style="font-size: 0.72rem;">SMART RECEPTACLE FLEET TELEMETRY</span>
+      <strong class="text-white">{{ fleet_health.total_bins }} Monitored IoT Units</strong>
+    </div>
+  </div>
+
+  <div class="d-flex align-items-center gap-4 flex-grow-1 mx-lg-4" style="min-width: 260px;">
+    <div class="w-100">
+      <div class="d-flex justify-content-between small text-muted mb-1" style="font-size: 0.72rem;">
+        <span class="text-emerald-400"><i class="bi bi-dot"></i>Normal: {{ fleet_health.normal_bins }} ({{ fleet_health.normal_pct }}%)</span>
+        <span class="text-warning"><i class="bi bi-dot"></i>Near Full: {{ fleet_health.near_full_bins }} ({{ fleet_health.near_full_pct }}%)</span>
+        <span class="text-danger"><i class="bi bi-dot"></i>Overflow: {{ fleet_health.overflow_bins }} ({{ fleet_health.overflow_pct }}%)</span>
+      </div>
+      <div class="fleet-seg-track">
+        <div class="fleet-seg-normal" style="width: {{ fleet_health.normal_pct }}%;"></div>
+        <div class="fleet-seg-near" style="width: {{ fleet_health.near_full_pct }}%;"></div>
+        <div class="fleet-seg-overflow" style="width: {{ fleet_health.overflow_pct }}%;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex align-items-center gap-3 text-muted small">
+    <div>Avg Fill: <strong class="text-white">{{ fleet_health.avg_fill }}%</strong></div>
+    <div class="border-start border-secondary border-opacity-25 ps-3">Avg Battery: <strong class="text-white">{{ fleet_health.avg_battery }}%</strong></div>
+    <div class="border-start border-secondary border-opacity-25 ps-3 d-none d-md-block">Uptime: <strong class="text-emerald-400">{{ fleet_health.online_rate }}%</strong></div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     3. COMMAND CENTER MONITORING CONSOLE & ACTIVITY FEED
+     ========================================================================= -->
+<div class="row g-4 mb-4">
+  
+  <!-- Left Column: Main Alert Monitoring Table (8 Cols) -->
+  <div class="col-xl-8">
+
+    <!-- Smart Filtering & Search Toolbar -->
+    <div class="eco-card mb-3 p-3" style="background: rgba(11, 20, 38, 0.75);">
+      <!-- Status Quick-Switch Pills -->
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 pb-2 border-bottom border-secondary border-opacity-10">
+        <div class="btn-group" role="group" aria-label="Status Pills">
+          <a href="{{ url_for('views.alerts', status='all', severity=selected_severity, type=selected_type, search=search_query, sort=selected_sort) }}" 
+             class="btn btn-sm {% if selected_status == 'all' %}btn-emerald{% else %}btn-surface{% endif %}">
+            All Incidents <span class="badge bg-black bg-opacity-25 ms-1">{{ summary_stats.total }}</span>
+          </a>
+          <a href="{{ url_for('views.alerts', status='open', severity=selected_severity, type=selected_type, search=search_query, sort=selected_sort) }}" 
+             class="btn btn-sm {% if selected_status == 'open' %}btn-emerald{% else %}btn-surface{% endif %}">
+            Open <span class="badge bg-danger bg-opacity-30 text-danger ms-1">{{ summary_stats.open }}</span>
+          </a>
+          <a href="{{ url_for('views.alerts', status='acknowledged', severity=selected_severity, type=selected_type, search=search_query, sort=selected_sort) }}" 
+             class="btn btn-sm {% if selected_status == 'acknowledged' %}btn-emerald{% else %}btn-surface{% endif %}">
+            Acknowledged <span class="badge bg-warning bg-opacity-30 text-warning ms-1">{{ summary_stats.acknowledged }}</span>
+          </a>
+          <a href="{{ url_for('views.alerts', status='resolved', severity=selected_severity, type=selected_type, search=search_query, sort=selected_sort) }}" 
+             class="btn btn-sm {% if selected_status == 'resolved' %}btn-emerald{% else %}btn-surface{% endif %}">
+            Resolved <span class="badge bg-success bg-opacity-30 text-emerald-400 ms-1">{{ summary_stats.resolved }}</span>
+          </a>
+        </div>
+
+        <div class="small text-muted font-monospace">
+          MATCHED: <strong class="text-white">{{ alerts|length }}</strong> INCIDENTS
+        </div>
+      </div>
+
+      <!-- Filters & Search Form -->
+      <form method="GET" action="{{ url_for('views.alerts') }}" class="row g-2 align-items-center">
+        <input type="hidden" name="status" value="{{ selected_status }}">
+
+        <!-- Search Input -->
+        <div class="col-lg-4 col-md-6">
+          <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="text" name="search" class="form-control-custom" placeholder="Search Bin, Zone, Location, Message..." value="{{ search_query }}">
+          </div>
+        </div>
+
+        <!-- Severity Filter -->
+        <div class="col-lg-2 col-md-3 col-6">
+          <select name="severity" class="form-control-custom" onchange="this.form.submit()">
+            <option value="">All Severities</option>
+            <option value="critical" {% if selected_severity == 'critical' %}selected{% endif %}>Critical Priority</option>
+            <option value="high" {% if selected_severity == 'high' %}selected{% endif %}>High Priority</option>
+            <option value="medium" {% if selected_severity == 'medium' %}selected{% endif %}>Medium Priority</option>
+          </select>
+        </div>
+
+        <!-- Alert Type Filter -->
+        <div class="col-lg-3 col-md-3 col-6">
+          <select name="type" class="form-control-custom" onchange="this.form.submit()">
+            <option value="">All Alert Types</option>
+            {% for t in alert_types %}
+            <option value="{{ t.code }}" {% if selected_type == t.code %}selected{% endif %}>{{ t.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Sort Dropdown -->
+        <div class="col-lg-2 col-md-6 col-8">
+          <select name="sort" class="form-control-custom" onchange="this.form.submit()">
+            <option value="date_desc" {% if selected_sort == 'date_desc' %}selected{% endif %}>Date: Newest First</option>
+            <option value="date_asc" {% if selected_sort == 'date_asc' %}selected{% endif %}>Date: Oldest First</option>
+            <option value="priority_desc" {% if selected_sort == 'priority_desc' %}selected{% endif %}>Priority: Critical First</option>
+            <option value="fill_desc" {% if selected_sort == 'fill_desc' %}selected{% endif %}>Fill Level: Highest First</option>
+          </select>
+        </div>
+
+        <!-- Buttons -->
+        <div class="col-lg-1 col-md-6 col-4 d-flex gap-1">
+          <button type="submit" class="btn btn-emerald w-100 px-2" title="Apply Filter Query">
+            <i class="bi bi-funnel"></i>
+          </button>
+          <a href="{{ url_for('views.alerts') }}" class="btn btn-surface px-2" title="Reset Filters">
+            <i class="bi bi-arrow-counterclockwise"></i>
+          </a>
+        </div>
+      </form>
+    </div>
+
+    <!-- Urban Command Alerts Table -->
+    <div class="urban-table-card">
+      <div class="table-custom-wrapper">
+        <table class="table-urban-command">
+          <thead>
+            <tr>
+              <th style="width: 100px;">Alert ID</th>
+              <th style="width: 130px;">Bin ID</th>
+              <th>Location</th>
+              <th>Alert Type</th>
+              <th style="width: 125px;">Fill Level</th>
+              <th style="width: 110px;">Severity</th>
+              <th style="width: 140px;">Date & Time</th>
+              <th style="width: 125px;">Status</th>
+              <th style="width: 140px; text-align: right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for alert in alerts %}
+              <tr class="{% if alert.severity == 'critical' and alert.status == 'open' %}tr-critical{% endif %}" 
+                  data-alert-id="{{ alert.id }}">
+                
+                <!-- Alert ID -->
+                <td>
+                  <span class="badge bg-surface border border-secondary border-opacity-25 text-white font-monospace">
+                    #ALT-{{ "%04d"|format(alert.id) }}
+                  </span>
+                </td>
+
+                <!-- Bin ID -->
+                <td>
+                  {% if alert.bin %}
+                    <a href="{{ url_for('views.bins', search=alert.bin.bin_code) }}" class="text-white text-decoration-none fw-bold d-block">
+                      {{ alert.bin.bin_code }}
+                    </a>
+                    <span class="badge bg-surface text-muted" style="font-size: 0.68rem;">
+                      {{ alert.bin.waste_type.capitalize() }}
+                    </span>
+                  {% else %}
+                    <span class="text-muted">Municipal</span>
+                  {% endif %}
+                </td>
+
+                <!-- Location -->
+                <td>
+                  <div class="fw-semibold text-white">
+                    <i class="bi bi-geo-alt text-emerald-400 me-1"></i>
+                    {{ alert.zone.name if alert.zone else (alert.bin.zone.name if alert.bin and alert.bin.zone else 'Central Zone') }}
+                  </div>
+                  <small class="text-muted d-block text-truncate" style="max-width: 180px;">
+                    {{ alert.bin.address if alert.bin and alert.bin.address else 'City Infrastructure' }}
+                  </small>
+                </td>
+
+                <!-- Alert Type -->
+                <td>
+                  <span class="badge badge-type-{{ alert.alert_type }} px-2 py-1">
+                    <i class="bi {{ alert.icon_class }} me-1"></i>{{ alert.alert_type_display }}
+                  </span>
+                  <div class="small text-muted text-truncate mt-1" style="max-width: 220px;" title="{{ alert.message }}">
+                    {{ alert.message }}
+                  </div>
+                </td>
+
+                <!-- Fill Level -->
+                <td>
+                  {% if alert.bin %}
+                    <div class="d-flex justify-content-between align-items-center small mb-1">
+                      <span class="fw-bold {% if alert.bin.current_fill_level >= 85 %}text-danger{% elif alert.bin.current_fill_level >= 70 %}text-warning{% else %}text-emerald-400{% endif %}">
+                        {{ "%.1f"|format(alert.bin.current_fill_level) }}%
+                      </span>
+                      <small class="text-muted"><i class="bi bi-battery-half me-1"></i>{{ "%.0f"|format(alert.bin.battery_level) }}%</small>
+                    </div>
+                    <div class="fill-progress-track">
+                      <div class="fill-progress-bar {% if alert.bin.current_fill_level >= 85 %}bar-overflow{% elif alert.bin.current_fill_level >= 70 %}bar-near-full{% else %}bar-normal{% endif %}" 
+                           style="width: {{ [alert.bin.current_fill_level, 100]|min }}%;"></div>
+                    </div>
+                  {% else %}
+                    <span class="text-muted small">N/A</span>
+                  {% endif %}
+                </td>
+
+                <!-- Severity -->
+                <td>
+                  {% if alert.severity == 'critical' %}
+                    <span class="badge badge-severity-critical text-uppercase">
+                      <i class="bi bi-exclamation-octagon-fill me-1"></i>Critical
+                    </span>
+                  {% elif alert.severity == 'high' %}
+                    <span class="badge badge-severity-high text-uppercase">
+                      <i class="bi bi-exclamation-triangle-fill me-1"></i>High
+                    </span>
+                  {% else %}
+                    <span class="badge badge-severity-medium text-uppercase">
+                      <i class="bi bi-info-circle-fill me-1"></i>Medium
+                    </span>
+                  {% endif %}
+                </td>
+
+                <!-- Date & Time -->
+                <td>
+                  <div class="small text-white fw-semibold">
+                    {{ alert.triggered_at.strftime('%b %d, %Y') }}
+                  </div>
+                  <small class="text-muted">
+                    {{ alert.triggered_at.strftime('%H:%M UTC') }}
+                  </small>
+                </td>
+
+                <!-- Status -->
+                <td>
+                  {% if alert.status == 'open' %}
+                    <span class="badge badge-overflow d-inline-flex align-items-center gap-1">
+                      <span class="pulse-dot" style="width: 6px; height: 6px;"></span> OPEN
+                    </span>
+                  {% elif alert.status == 'acknowledged' %}
+                    <span class="badge badge-near-full">
+                      <i class="bi bi-eye me-1"></i> ACKNOWLEDGED
+                    </span>
+                  {% else %}
+                    <span class="badge badge-normal">
+                      <i class="bi bi-check2-all me-1"></i> RESOLVED
+                    </span>
+                  {% endif %}
+                </td>
+
+                <!-- Actions -->
+                <td style="text-align: right;">
+                  <div class="d-inline-flex align-items-center gap-1">
+                    <!-- Drawer Inspect Trigger -->
+                    <button type="button" 
+                            class="btn btn-sm btn-surface py-1 px-2 btn-open-drawer" 
+                            title="Inspect Telemetry Drawer & Live GIS"
+                            data-alert-id="{{ alert.id }}"
+                            data-alert-code="#ALT-{{ '%04d'|format(alert.id) }}"
+                            data-bin-code="{{ alert.bin.bin_code if alert.bin else 'MUNICIPAL' }}"
+                            data-bin-name="{{ alert.bin.name if alert.bin else 'Smart Receptacle' }}"
+                            data-zone-name="{{ alert.zone.name if alert.zone else (alert.bin.zone.name if alert.bin and alert.bin.zone else 'Central Zone') }}"
+                            data-address="{{ alert.bin.address if alert.bin and alert.bin.address else 'City Infrastructure' }}"
+                            data-latitude="{{ alert.bin.latitude if alert.bin else '12.9716' }}"
+                            data-longitude="{{ alert.bin.longitude if alert.bin else '77.5946' }}"
+                            data-fill-level="{{ '%.1f'|format(alert.bin.current_fill_level) if alert.bin else '0.0' }}"
+                            data-battery-level="{{ '%.0f'|format(alert.bin.battery_level) if alert.bin else '100' }}"
+                            data-waste-type="{{ alert.bin.waste_type.capitalize() if alert.bin else 'General' }}"
+                            data-alert-type="{{ alert.alert_type_display }}"
+                            data-severity="{{ alert.severity.upper() }}"
+                            data-status="{{ alert.status.upper() }}"
+                            data-message="{{ alert.message }}"
+                            data-triggered-at="{{ alert.triggered_at.strftime('%Y-%m-%d %H:%M UTC') }}"
+                            data-resolved-at="{{ alert.resolved_at.strftime('%Y-%m-%d %H:%M UTC') if alert.resolved_at else 'Pending Action' }}"
+                            data-resolved-by="{{ alert.resolved_by.full_name if alert.resolved_by else 'Sanitation Crew' }}">
+                      <i class="bi bi-layout-sidebar-reverse text-info"></i>
+                    </button>
+
+                    <!-- Acknowledge Button (Open alerts only, Staff & Admin) -->
+                    {% if alert.status == 'open' and current_user.role in ['admin', 'staff'] %}
+                    <form method="POST" action="{{ url_for('views.acknowledge_alert', alert_id=alert.id) }}" class="d-inline">
+                      <button type="submit" class="btn btn-sm btn-surface py-1 px-2 text-warning" title="Acknowledge Alert">
+                        <i class="bi bi-eye"></i> Ack
+                      </button>
+                    </form>
+                    {% endif %}
+
+                    <!-- Resolve Button (Open or Ack alerts, Staff & Admin) -->
+                    {% if alert.status != 'resolved' and current_user.role in ['admin', 'staff'] %}
+                    <form method="POST" action="{{ url_for('views.resolve_alert', alert_id=alert.id) }}" class="d-inline">
+                      <button type="submit" class="btn btn-sm btn-emerald py-1 px-2" title="Mark Alert as Resolved">
+                        <i class="bi bi-check2"></i> Resolve
+                      </button>
+                    </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% else %}
+              <!-- Empty State Row -->
+              <tr>
+                <td colspan="9" class="p-0 border-0">
+                  <div class="text-center py-5 px-3">
+                    <div class="mb-3">
+                      <div style="width: 76px; height: 76px; border-radius: 50%; background: rgba(16, 185, 129, 0.12); display: inline-flex; align-items: center; justify-content: center; color: var(--emerald-400); font-size: 2.3rem; box-shadow: 0 0 25px rgba(16, 185, 129, 0.2);">
+                        <i class="bi bi-shield-check"></i>
+                      </div>
+                    </div>
+                    <h4 class="fw-bold text-white mb-2">No active alerts</h4>
+                    <p class="text-muted mb-4" style="max-width: 440px; margin-inline: auto;">
+                      All monitored bins are operating normally. Telemetry sensors and fill capacities are within safe operating limits.
+                    </p>
+                    <div class="d-flex justify-content-center gap-2">
+                      <a href="{{ url_for('views.alerts') }}" class="btn btn-sm btn-surface">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Filters
+                      </a>
+                      {% if current_user.role in ['admin', 'staff'] %}
+                      <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
+                        <button type="submit" class="btn btn-sm btn-emerald">
+                          <i class="bi bi-broadcast me-1"></i> Simulate Telemetry Wave
+                        </button>
+                      </form>
+                      {% endif %}
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Live Command Feed & Activity Stream (4 Cols) -->
+  <div class="col-xl-4">
+    <div class="urban-chart-card mb-4">
+      <div class="urban-chart-header">
+        <div>
+          <div class="chart-title text-white">
+            <i class="bi bi-broadcast-pin text-cyan-400 me-1"></i> Live Activity Stream
+          </div>
+          <div class="chart-subtitle">Audit stream of recent field actions</div>
+        </div>
+        <span class="badge bg-surface border border-secondary border-opacity-25 text-emerald-400 small">
+          Active Feed
+        </span>
+      </div>
+
+      <div class="urban-activity-stream">
+        {% for feed_item in recent_feed %}
+        <div class="activity-feed-item">
+          <div class="activity-feed-dot {% if feed_item.severity == 'critical' and feed_item.status == 'open' %}dot-critical{% elif feed_item.status == 'resolved' %}dot-resolved{% elif feed_item.severity == 'high' %}dot-high{% else %}dot-medium{% endif %}"></div>
+          <div class="d-flex justify-content-between align-items-start">
+            <strong class="text-white small">
+              {{ feed_item.alert_type_display }}
+            </strong>
+            <span class="text-muted font-monospace" style="font-size: 0.68rem;">
+              {{ feed_item.triggered_at.strftime('%H:%M UTC') }}
+            </span>
+          </div>
+          <div class="text-muted small text-truncate mt-1">
+            <strong>{{ feed_item.bin.bin_code if feed_item.bin else 'Municipal' }}</strong> &bull; {{ feed_item.message }}
+          </div>
+          <div class="mt-1 d-flex gap-2">
+            <span class="badge {% if feed_item.status == 'open' %}badge-overflow{% elif feed_item.status == 'acknowledged' %}badge-near-full{% else %}badge-normal{% endif %}" style="font-size: 0.65rem;">
+              {{ feed_item.status.upper() }}
+            </span>
+            <span class="badge bg-surface text-muted" style="font-size: 0.65rem;">
+              #ALT-{{ "%04d"|format(feed_item.id) }}
+            </span>
+          </div>
+        </div>
+        {% else %}
+        <p class="text-muted small text-center py-4">No recent activity logs recorded.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Rapid Telemetry Action Console Card -->
+    <div class="urban-chart-card">
+      <h6 class="fw-bold text-white mb-2"><i class="bi bi-sliders text-emerald-400 me-1"></i> Command Console Protocol</h6>
+      <p class="text-muted small mb-3">
+        Field sanitation vehicles auto-prioritize critical overflow bins (&ge;85%). Drivers must acknowledge assignments before departure.
+      </p>
+      <div class="d-grid gap-2">
+        <a href="{{ url_for('views.live_monitoring') }}" class="btn btn-sm btn-surface text-start d-flex justify-content-between align-items-center">
+          <span><i class="bi bi-map text-cyan-400 me-2"></i>Open Fullscreen GIS Map</span>
+          <i class="bi bi-chevron-right text-muted small"></i>
+        </a>
+        <a href="{{ url_for('views.collections') }}" class="btn btn-sm btn-surface text-start d-flex justify-content-between align-items-center">
+          <span><i class="bi bi-truck text-emerald-400 me-2"></i>Sanitation Dispatch Schedule</span>
+          <i class="bi bi-chevron-right text-muted small"></i>
+        </a>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- =========================================================================
+     4. INTERACTIVE COMMAND CENTER DETAIL DRAWER (SLIDE-OVER PANEL)
+     ========================================================================= -->
+<div class="offcanvas offcanvas-end drawer-command" tabindex="-1" id="alertCommandDrawer" aria-labelledby="alertCommandDrawerLabel">
+  <div class="offcanvas-header">
+    <div class="d-flex align-items-center gap-2">
+      <i class="bi bi-radar text-cyan-400 fs-5"></i>
+      <div>
+        <h5 class="offcanvas-title fw-bold text-white mb-0" id="drawerAlertCode">#ALT-0000</h5>
+        <small class="text-muted" style="font-size: 0.72rem;">TELEMETRY DIAGNOSTIC PAYLOAD</small>
+      </div>
+    </div>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+
+  <div class="offcanvas-body">
+    <!-- Status & Severity Strip -->
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <span class="badge" id="drawerSeverityBadge">CRITICAL</span>
+      <span class="badge" id="drawerStatusBadge">OPEN</span>
+      <span class="badge bg-surface text-info" id="drawerAlertType">Bin Overflow</span>
+    </div>
+
+    <!-- HUD Telemetry Grid -->
+    <div class="drawer-telemetry-hud mb-4">
+      <div class="row g-2 text-center">
+        <div class="col-6 col-sm-3 border-end border-secondary border-opacity-25">
+          <span class="text-muted d-block small" style="font-size: 0.7rem;">RECEPTACLE</span>
+          <strong class="text-white fs-6" id="drawerBinCode">BIN-000</strong>
+        </div>
+        <div class="col-6 col-sm-3 border-end border-secondary border-opacity-25">
+          <span class="text-muted d-block small" style="font-size: 0.7rem;">WASTE STREAM</span>
+          <strong class="text-white" id="drawerWasteType">Organic</strong>
+        </div>
+        <div class="col-6 col-sm-3 border-end border-secondary border-opacity-25">
+          <span class="text-muted d-block small" style="font-size: 0.7rem;">FILL LEVEL</span>
+          <strong class="fs-5" id="drawerFillLevel">0.0%</strong>
+        </div>
+        <div class="col-6 col-sm-3">
+          <span class="text-muted d-block small" style="font-size: 0.7rem;">SENSOR CELL</span>
+          <strong class="text-white fs-6" id="drawerBatteryLevel">100%</strong>
+        </div>
+      </div>
+      <div class="fill-progress-track mt-2">
+        <div class="fill-progress-bar" id="drawerFillBar" style="width: 0%;"></div>
+      </div>
+    </div>
+
+    <!-- Anomaly Description Log -->
+    <div class="mb-4">
+      <label class="form-label-custom d-flex align-items-center gap-1">
+        <i class="bi bi-cpu text-info"></i> Sensor Anomaly Description
+      </label>
+      <div class="p-3 rounded font-monospace small text-white" style="background: rgba(14, 23, 44, 0.85); border: 1px solid rgba(255, 255, 255, 0.08); border-left: 4px solid var(--emerald-500);" id="drawerMessage">
+        Loading anomaly telemetry...
+      </div>
+    </div>
+
+    <!-- Mini GIS Map View -->
+    <div class="mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label class="form-label-custom mb-0"><i class="bi bi-geo-alt text-emerald-400 me-1"></i> GIS Location & Coordinates</label>
+        <span class="small font-monospace text-muted" id="drawerCoords">Lat: 0.0, Lng: 0.0</span>
+      </div>
+      <div class="small text-muted mb-2" id="drawerAddress">Address loading...</div>
+      <!-- Leaflet Mini-Map Container -->
+      <div id="drawerLeafletMap"></div>
+    </div>
+
+    <!-- Audit Timeline -->
+    <div class="p-3 rounded mb-4" style="background: rgba(14, 23, 44, 0.7); border: 1px solid rgba(255, 255, 255, 0.06);">
+      <h6 class="fw-bold text-white mb-2" style="font-size: 0.85rem;"><i class="bi bi-clock-history text-info me-1"></i> Dispatch & Audit Lifecycle</h6>
+      <div class="small d-flex justify-content-between mb-1">
+        <span class="text-muted">Triggered At:</span>
+        <strong class="text-white font-monospace" id="drawerTriggeredAt">--:--</strong>
+      </div>
+      <div class="small d-flex justify-content-between mb-1">
+        <span class="text-muted">Resolution:</span>
+        <span class="text-muted font-monospace" id="drawerResolvedAt">Pending Action</span>
+      </div>
+      <div class="small d-flex justify-content-between">
+        <span class="text-muted">Investigator / Crew:</span>
+        <span class="text-muted" id="drawerResolvedBy">Sanitation Staff</span>
+      </div>
+    </div>
+
+    <!-- Actions Footer Inside Drawer -->
+    <div class="d-grid gap-2" id="drawerActionButtons">
+      <!-- Populated dynamically via JS -->
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// =========================================================================
+// URBAN INTELLIGENCE COMMAND CENTER CONTROLLER
+// =========================================================================
+
+// 1. Live Digital Command Clock
+function updateCommandClock() {
+  const clockEl = document.getElementById("commandClock");
+  const dateEl = document.getElementById("commandDate");
+  if (!clockEl || !dateEl) return;
+
+  const now = new Date();
+  clockEl.textContent = now.toUTCString().slice(17, 25) + " UTC";
+  dateEl.textContent = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+setInterval(updateCommandClock, 1000);
+updateCommandClock();
+
+// 2. Mesh Synchronization Action
+function handleMeshSync() {
+  const icon = document.getElementById("refreshIcon");
+  if (icon) icon.classList.add("fa-spin", "spinner-border-sm");
+  setTimeout(() => {
+    window.location.reload();
+  }, 400);
+}
+
+// 3. Initialize Visual Analytics Charts (Chart.js)
+document.addEventListener("DOMContentLoaded", function () {
+  const chartData = {{ chart_payload|tojson }};
+
+  // --- Line Chart: Alerts Over Time ---
+  const lineCtx = document.getElementById("alertsTimelineChart");
+  if (lineCtx) {
+    new Chart(lineCtx, {
+      type: "line",
+      data: {
+        labels: chartData.timeline_labels,
+        datasets: [{
+          label: "Incident Triggers",
+          data: chartData.timeline_values,
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56, 189, 248, 0.12)",
+          fill: true,
+          tension: 0.35,
+          borderWidth: 2,
+          pointBackgroundColor: "#10b981",
+          pointBorderColor: "#fff",
+          pointHoverRadius: 6,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "rgba(8, 15, 29, 0.95)",
+            titleColor: "#38bdf8",
+            bodyColor: "#ffffff",
+            borderColor: "rgba(56, 189, 248, 0.3)",
+            borderWidth: 1,
+            padding: 10,
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: "rgba(255, 255, 255, 0.05)" },
+            ticks: { color: "rgba(255, 255, 255, 0.5)", font: { size: 11 } }
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: "rgba(255, 255, 255, 0.05)" },
+            ticks: { precision: 0, color: "rgba(255, 255, 255, 0.5)", font: { size: 11 } }
+          }
+        }
+      }
+    });
+  }
+
+  // --- Donut Chart: Incident Distribution by Category ---
+  const donutCtx = document.getElementById("alertDistributionDonut");
+  if (donutCtx) {
+    new Chart(donutCtx, {
+      type: "doughnut",
+      data: {
+        labels: chartData.type_labels,
+        datasets: [{
+          data: chartData.type_values,
+          backgroundColor: [
+            "#ef4444", // Bin Overflow
+            "#f59e0b", // Near Full Warning
+            "#fb923c", // Low Battery
+            "#a855f7", // Sensor Malfunction
+            "#f43f5e", // Illegal Dumping
+            "#06b6d4"  // Collection Delay
+          ],
+          borderColor: "#0b1426",
+          borderWidth: 2,
+          hoverOffset: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "68%",
+        plugins: {
+          legend: {
+            position: "right",
+            labels: {
+              boxWidth: 10,
+              padding: 8,
+              color: "rgba(255, 255, 255, 0.7)",
+              font: { size: 10 }
+            }
+          },
+          tooltip: {
+            backgroundColor: "rgba(8, 15, 29, 0.95)",
+            borderColor: "rgba(255, 255, 255, 0.1)",
+            borderWidth: 1,
+          }
+        }
+      }
+    });
+  }
+
+  // 4. Interactive Slide-Over Drawer with Embedded Leaflet Map
+  const drawerEl = document.getElementById("alertCommandDrawer");
+  if (!drawerEl) return;
+  const commandDrawer = new bootstrap.Offcanvas(drawerEl);
+  let miniMap = null;
+  let miniMapMarker = null;
+
+  function initOrUpdateMiniMap(lat, lng, binCode) {
+    const mapContainer = document.getElementById("drawerLeafletMap");
+    if (!mapContainer) return;
+
+    if (!miniMap) {
+      miniMap = L.map("drawerLeafletMap", { zoomControl: false, attributionControl: false }).setView([lat, lng], 15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(miniMap);
+      miniMapMarker = L.marker([lat, lng]).addTo(miniMap);
+    } else {
+      miniMap.setView([lat, lng], 15);
+      if (miniMapMarker) miniMapMarker.setLatLng([lat, lng]);
+      setTimeout(() => miniMap.invalidateSize(), 300);
+    }
+  }
+
+  // Bind click handlers to drawer trigger buttons
+  document.querySelectorAll(".btn-open-drawer").forEach(btn => {
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const d = this.dataset;
+
+      document.getElementById("drawerAlertCode").textContent = d.alertCode || `#ALT-${d.alertId}`;
+      document.getElementById("drawerBinCode").textContent = d.binCode || "MUNICIPAL";
+      document.getElementById("drawerWasteType").textContent = d.wasteType || "General";
+      document.getElementById("drawerAddress").textContent = d.address || "City Infrastructure";
+      document.getElementById("drawerCoords").textContent = `Lat: ${d.latitude}, Lng: ${d.longitude}`;
+      document.getElementById("drawerMessage").textContent = d.message || "No telemetry details available.";
+      document.getElementById("drawerTriggeredAt").textContent = d.triggeredAt || "N/A";
+      document.getElementById("drawerResolvedAt").textContent = d.resolvedAt || "Pending Action";
+      document.getElementById("drawerResolvedBy").textContent = d.resolvedBy || "Field Crew";
+
+      const fill = parseFloat(d.fillLevel) || 0;
+      const fillEl = document.getElementById("drawerFillLevel");
+      const barEl = document.getElementById("drawerFillBar");
+      fillEl.textContent = `${fill.toFixed(1)}%`;
+      barEl.style.width = `${Math.min(fill, 100)}%`;
+
+      if (fill >= 85) {
+        fillEl.className = "fs-5 text-danger";
+        barEl.className = "fill-progress-bar bar-overflow";
+      } else if (fill >= 70) {
+        fillEl.className = "fs-5 text-warning";
+        barEl.className = "fill-progress-bar bar-near-full";
+      } else {
+        fillEl.className = "fs-5 text-emerald-400";
+        barEl.className = "fill-progress-bar bar-normal";
+      }
+
+      document.getElementById("drawerBatteryLevel").textContent = `${d.batteryLevel}%`;
+      document.getElementById("drawerAlertType").textContent = d.alertType || "Incident";
+
+      // Severity badge styling
+      const sevBadge = document.getElementById("drawerSeverityBadge");
+      sevBadge.textContent = d.severity;
+      if (d.severity === "CRITICAL") {
+        sevBadge.className = "badge badge-severity-critical";
+      } else if (d.severity === "HIGH") {
+        sevBadge.className = "badge badge-severity-high";
+      } else {
+        sevBadge.className = "badge badge-severity-medium";
+      }
+
+      // Status badge styling
+      const statBadge = document.getElementById("drawerStatusBadge");
+      statBadge.textContent = d.status;
+      if (d.status === "OPEN") {
+        statBadge.className = "badge badge-overflow";
+      } else if (d.status === "ACKNOWLEDGED") {
+        statBadge.className = "badge badge-near-full";
+      } else {
+        statBadge.className = "badge badge-normal";
+      }
+
+      // Populate Action buttons in Drawer
+      const actionsContainer = document.getElementById("drawerActionButtons");
+      actionsContainer.innerHTML = "";
+
+      const userRole = "{{ current_user.role if current_user.is_authenticated else 'guest' }}";
+      if (userRole === "admin" || userRole === "staff") {
+        if (d.status === "OPEN") {
+          const ackForm = document.createElement("form");
+          ackForm.method = "POST";
+          ackForm.action = `/alerts/${d.alertId}/acknowledge`;
+          ackForm.innerHTML = `<button type="submit" class="btn btn-surface text-warning w-100 py-2"><i class="bi bi-eye me-1"></i> Acknowledge Incident</button>`;
+          actionsContainer.appendChild(ackForm);
+        }
+
+        if (d.status !== "RESOLVED") {
+          const resForm = document.createElement("form");
+          resForm.method = "POST";
+          resForm.action = `/alerts/${d.alertId}/resolve`;
+          resForm.innerHTML = `<button type="submit" class="btn btn-emerald w-100 py-2"><i class="bi bi-check2 me-1"></i> Mark as Resolved</button>`;
+          actionsContainer.appendChild(resForm);
+        }
+      }
+
+      // View on map link
+      const mapLink = document.createElement("a");
+      mapLink.href = `/monitoring?bin=${encodeURIComponent(d.binCode || '')}`;
+      mapLink.className = "btn btn-surface text-cyan-400 w-100 py-2";
+      mapLink.innerHTML = `<i class="bi bi-geo-alt me-1"></i> Locate on Live Telemetry GIS`;
+      actionsContainer.appendChild(mapLink);
+
+      commandDrawer.show();
+
+      // Initialize map on drawer open
+      const lat = parseFloat(d.latitude) || 12.9716;
+      const lng = parseFloat(d.longitude) || 77.5946;
+      setTimeout(() => initOrUpdateMiniMap(lat, lng, d.binCode), 300);
+    });
+  });
+});
+</script>
+{% endblock %}

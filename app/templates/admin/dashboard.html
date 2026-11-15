@@ -1,0 +1,382 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     ADMIN DASHBOARD OVERVIEW
+     ========================================================================= -->
+
+<!-- Quick Actions Banner -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Municipal Waste Operations Hub</h3>
+    <p class="text-muted small mb-0">Real-time IoT telemetry, AI segregation logs, and automated overflow dispatches.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
+      <button type="submit" class="btn btn-surface" title="Simulate real-time ultrasonic sensor drift">
+        <i class="bi bi-broadcast text-emerald-400"></i> Simulate Sensor Telemetry
+      </button>
+    </form>
+    <a href="{{ url_for('views.bins') }}" class="btn btn-emerald">
+      <i class="bi bi-plus-circle"></i> Add Smart Bin
+    </a>
+  </div>
+</div>
+
+<!-- 1. Six Primary KPI Stat Counters -->
+<div class="row g-3 mb-4">
+  <div class="col-xl-2 col-md-4 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-emerald">
+        <i class="bi bi-trash3"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-emerald-400">{{ stats.total_bins }}</div>
+        <div class="kpi-label">Total Bins</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-2 col-md-4 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-blue">
+        <i class="bi bi-check2-circle"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-info">{{ stats.normal_bins }}</div>
+        <div class="kpi-label">Normal Bins (&lt;70%)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-2 col-md-4 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-amber">
+        <i class="bi bi-exclamation-circle"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-warning">{{ stats.nearly_full_bins }}</div>
+        <div class="kpi-label">Near Full (70-84%)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-2 col-md-4 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-red">
+        <i class="bi bi-exclamation-triangle"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-danger">{{ stats.overflowing_bins }}</div>
+        <div class="kpi-label">Overflowing (85%+)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-2 col-md-4 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-purple">
+        <i class="bi bi-cpu"></i>
+      </div>
+      <div>
+        <div class="kpi-value" style="color: #c084fc;">{{ stats.total_classifications }}</div>
+        <div class="kpi-label">AI Classifications</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-2 col-md-4 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-blue">
+        <i class="bi bi-truck"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-primary">{{ stats.total_pending_collections }}</div>
+        <div class="kpi-label">Pending Pickups</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. Three Primary Charts (Chart.js) -->
+<div class="row g-3 mb-4">
+  
+  <!-- Waste Category Distribution (Doughnut) -->
+  <div class="col-lg-4 col-md-6">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-pie-chart text-emerald-400"></i> Waste Stream Breakdown
+        </h5>
+        <span class="badge bg-surface text-muted">All Zones</span>
+      </div>
+      <div style="height: 250px; position: relative;">
+        <canvas id="categoryDistributionChart"></canvas>
+      </div>
+      <div class="d-flex justify-content-around text-center mt-3 pt-2 border-top border-secondary border-opacity-10 small">
+        <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #10b981;"></span>Organic</div>
+        <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #3b82f6;"></span>Recyclable</div>
+        <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #ef4444;"></span>Hazardous</div>
+        <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #6b7280;"></span>General</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Weekly Waste Classification Trend (Line) -->
+  <div class="col-lg-4 col-md-6">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-graph-up text-info"></i> Weekly AI Scan Velocity
+        </h5>
+        <span class="badge bg-surface text-muted">Last 7 Days</span>
+      </div>
+      <div style="height: 250px; position: relative;">
+        <canvas id="weeklyClassificationChart"></canvas>
+      </div>
+      <p class="text-muted small text-center mt-3 mb-0">Total citizen & facility scans logged this week</p>
+    </div>
+  </div>
+
+  <!-- Bin Fill-Level Distribution (Bar) -->
+  <div class="col-lg-4 col-md-12">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-bar-chart text-warning"></i> Capacity Fill Distribution
+        </h5>
+        <span class="badge bg-surface text-muted">Active Receptacles</span>
+      </div>
+      <div style="height: 250px; position: relative;">
+        <canvas id="fillLevelDistributionChart"></canvas>
+      </div>
+      <p class="text-muted small text-center mt-3 mb-0">Bins categorized by ultrasonic fill threshold levels</p>
+    </div>
+  </div>
+</div>
+
+<!-- 3. Lower Section: Activity, Alerts & Collection Priorities -->
+<div class="row g-3">
+  
+  <!-- Collection Priority List -->
+  <div class="col-lg-4">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-exclamation-octagon text-danger"></i> Urgent Collection Priority
+        </h5>
+        <a href="{{ url_for('views.collections') }}" class="btn btn-sm btn-surface py-1">View All</a>
+      </div>
+      <div class="list-group list-group-flush bg-transparent">
+        {% for b in stats.priority_bins %}
+          <div class="list-group-item bg-transparent text-white px-0 py-2 border-secondary border-opacity-10">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <div>
+                <strong>{{ b.bin_code }}</strong> &bull; <small class="text-muted">{{ b.name }}</small>
+              </div>
+              <span class="badge {% if b.current_fill_level >= 85 %}badge-overflow{% else %}badge-near-full{% endif %}">
+                {{ b.current_fill_level }}%
+              </span>
+            </div>
+            <div class="fill-progress-track">
+              <div class="fill-progress-bar {% if b.current_fill_level >= 85 %}bar-overflow{% else %}bar-near-full{% endif %}" style="width: {{ b.current_fill_level }}%;"></div>
+            </div>
+            <div class="d-flex justify-content-between small text-muted mt-1">
+              <span><i class="bi bi-geo-alt"></i> {{ b.zone.name if b.zone else 'Zone' }}</span>
+              <span><i class="bi bi-battery-charging"></i> {{ b.battery_level }}%</span>
+            </div>
+          </div>
+        {% else %}
+          <div class="text-center py-4 text-muted">
+            <i class="bi bi-check2-circle text-success fs-2 d-block mb-2"></i>
+            No bins currently exceeding critical collection threshold!
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Alerts -->
+  <div class="col-lg-4">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-bell text-warning"></i> Operational Alerts
+        </h5>
+        <a href="{{ url_for('views.alerts') }}" class="btn btn-sm btn-surface py-1">Manage</a>
+      </div>
+      <div class="list-group list-group-flush bg-transparent">
+        {% for alert in stats.recent_alerts %}
+          <div class="list-group-item bg-transparent text-white px-0 py-2 border-secondary border-opacity-10">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="badge {% if alert.severity == 'critical' %}bg-danger{% elif alert.severity == 'high' %}bg-warning text-dark{% else %}bg-primary{% endif %} text-uppercase" style="font-size: 0.68rem;">
+                {{ alert.severity }}
+              </span>
+              <small class="text-muted">{{ alert.triggered_at.strftime('%H:%M - %d %b') }}</small>
+            </div>
+            <p class="mb-1 small fw-semibold">{{ alert.message }}</p>
+            <div class="d-flex justify-content-between align-items-center small text-muted">
+              <span>Bin: {{ alert.bin.bin_code if alert.bin else 'General' }}</span>
+              <span class="badge {% if alert.status == 'open' %}badge-overflow{% elif alert.status == 'acknowledged' %}badge-near-full{% else %}badge-normal{% endif %}">
+                {{ alert.status }}
+              </span>
+            </div>
+          </div>
+        {% else %}
+          <div class="text-center py-4 text-muted">
+            <i class="bi bi-shield-check text-success fs-2 d-block mb-2"></i>
+            No active alerts detected. All systems operating smoothly.
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Activity Stream -->
+  <div class="col-lg-4">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-clock-history text-emerald-400"></i> Live Activity Feed
+        </h5>
+        <span class="badge bg-surface text-muted">Real-Time</span>
+      </div>
+      <div class="list-group list-group-flush bg-transparent">
+        {% for act in stats.recent_activity %}
+          <div class="list-group-item bg-transparent text-white px-0 py-2 border-secondary border-opacity-10 d-flex gap-3">
+            <div class="kpi-icon-box bg-surface text-emerald-400" style="width: 36px; height: 36px; font-size: 1.1rem;">
+              <i class="bi {{ act.icon }}"></i>
+            </div>
+            <div class="flex-grow-1 overflow-hidden">
+              <div class="d-flex justify-content-between">
+                <span class="small fw-bold text-truncate">{{ act.title }}</span>
+                <small class="text-muted ms-2">{{ act.time }}</small>
+              </div>
+              <p class="small text-muted mb-0 text-truncate">{{ act.detail }}</p>
+            </div>
+          </div>
+        {% else %}
+          <div class="text-center py-4 text-muted">
+            <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+            No recorded activities in the past 24 hours.
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // Common Dark Theme Chart Options
+  Chart.defaults.color = "#94a3b8";
+  Chart.defaults.font.family = "'Inter', sans-serif";
+
+  // 1. Waste Category Distribution Doughnut
+  const catCtx = document.getElementById("categoryDistributionChart").getContext("2d");
+  new Chart(catCtx, {
+    type: "doughnut",
+    data: {
+      labels: {{ stats.category_distribution.labels | tojson }},
+      datasets: [{
+        data: {{ stats.category_distribution.data | tojson }},
+        backgroundColor: {{ stats.category_distribution.colors | tojson }},
+        borderWidth: 2,
+        borderColor: "#0f1c33",
+        hoverOffset: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: "#172847",
+          titleColor: "#f1f5f9",
+          bodyColor: "#94a3b8",
+          borderColor: "rgba(255,255,255,0.1)",
+          borderWidth: 1,
+          padding: 10,
+          cornerRadius: 8
+        }
+      },
+      cutout: "70%"
+    }
+  });
+
+  // 2. Weekly AI Waste Classification Trend Line
+  const weekCtx = document.getElementById("weeklyClassificationChart").getContext("2d");
+  new Chart(weekCtx, {
+    type: "line",
+    data: {
+      labels: {{ stats.weekly_chart.labels | tojson }},
+      datasets: [{
+        label: "Items Classified",
+        data: {{ stats.weekly_chart.data | tojson }},
+        borderColor: "#10b981",
+        backgroundColor: "rgba(16, 185, 129, 0.12)",
+        tension: 0.35,
+        fill: true,
+        pointBackgroundColor: "#10b981",
+        pointBorderColor: "#fff",
+        pointRadius: 4,
+        pointHoverRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false }
+      },
+      scales: {
+        x: {
+          grid: { display: false, color: "rgba(255,255,255,0.05)" }
+        },
+        y: {
+          beginAtZero: true,
+          grid: { color: "rgba(255,255,255,0.06)" },
+          ticks: { stepSize: 1 }
+        }
+      }
+    }
+  });
+
+  // 3. Bin Fill-Level Distribution Bar
+  const fillCtx = document.getElementById("fillLevelDistributionChart").getContext("2d");
+  new Chart(fillCtx, {
+    type: "bar",
+    data: {
+      labels: {{ stats.fill_level_chart.labels | tojson }},
+      datasets: [{
+        label: "Number of Bins",
+        data: {{ stats.fill_level_chart.data | tojson }},
+        backgroundColor: {{ stats.fill_level_chart.colors | tojson }},
+        borderRadius: 6,
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false }
+      },
+      scales: {
+        x: {
+          grid: { display: false }
+        },
+        y: {
+          beginAtZero: true,
+          grid: { color: "rgba(255,255,255,0.06)" },
+          ticks: { stepSize: 1 }
+        }
+      }
+    }
+  });
+});
+</script>
+{% endblock %}

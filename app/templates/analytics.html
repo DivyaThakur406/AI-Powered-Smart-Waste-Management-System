@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- =========================================================================
+     MUNICIPAL ANALYTICS & ENVIRONMENTAL KPI REPORTING
+     ========================================================================= -->
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Environmental Analytics & Performance</h3>
+    <p class="text-muted small mb-0">Longitudinal municipal solid waste diversion, zone collection turnarounds, and telemetry audit.</p>
+  </div>
+  <div>
+    <a href="{{ url_for('views.export_csv') }}" class="btn btn-emerald">
+      <i class="bi bi-file-earmark-arrow-down"></i> Export Telemetry CSV
+    </a>
+  </div>
+</div>
+
+<!-- Macro Stat Counters -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-emerald">
+        <i class="bi bi-box-seam"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-emerald-400">{{ total_weight }} <span class="fs-6 text-muted">kg</span></div>
+        <div class="kpi-label">Total Waste Diverted</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-3 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-blue">
+        <i class="bi bi-truck"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-primary">{{ completed_collections }}</div>
+        <div class="kpi-label">Completed Dispatches</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-3 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-purple">
+        <i class="bi bi-cpu"></i>
+      </div>
+      <div>
+        <div class="kpi-value" style="color: #c084fc;">{{ total_classifications }}</div>
+        <div class="kpi-label">AI Segregation Scans</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-3 col-sm-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-amber">
+        <i class="bi bi-shield-check"></i>
+      </div>
+      <div>
+        <div class="kpi-value text-warning">{{ resolved_alerts }}</div>
+        <div class="kpi-label">Alerts Remediated</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Analytics Graphs -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-graph-up-arrow text-emerald-400"></i> Monthly Collection Yield (kg)
+        </h5>
+        <span class="badge bg-surface text-muted">Payload Trends</span>
+      </div>
+      <div style="height: 280px; position: relative;">
+        <canvas id="weightAnalyticsChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-bar-chart-steps text-info"></i> Average Fill Capacity by Zone (%)
+        </h5>
+        <span class="badge bg-surface text-muted">Real-Time</span>
+      </div>
+      <div style="height: 280px; position: relative;">
+        <canvas id="zoneComparisonChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Sector Breakdown Table -->
+<div class="eco-card">
+  <div class="eco-card-header">
+    <h5 class="eco-card-title">
+      <i class="bi bi-table text-warning"></i> Sector Performance Audit
+    </h5>
+    <span class="badge bg-surface text-muted">All Registered Sectors</span>
+  </div>
+
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Municipal Sector</th>
+          <th>Sector Code</th>
+          <th>Monitored Bins</th>
+          <th>Average Fill %</th>
+          <th>Active & Resolved Alerts</th>
+          <th>Operational Health</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for zs in zone_stats %}
+          <tr>
+            <td><strong>{{ zs.name }}</strong></td>
+            <td><span class="badge bg-surface">{{ zs.code }}</span></td>
+            <td>{{ zs.bin_count }} Receptacles</td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <div class="fill-progress-track flex-grow-1" style="max-width: 120px;">
+                  <div class="fill-progress-bar {% if zs.avg_fill >= 80 %}bar-overflow{% elif zs.avg_fill >= 60 %}bar-near-full{% else %}bar-normal{% endif %}" style="width: {{ zs.avg_fill }}%;"></div>
+                </div>
+                <span>{{ zs.avg_fill }}%</span>
+              </div>
+            </td>
+            <td>
+              <span class="badge {% if zs.alerts > 0 %}badge-near-full{% else %}badge-normal{% endif %}">
+                {{ zs.alerts }} Events
+              </span>
+            </td>
+            <td>
+              {% if zs.avg_fill < 70 %}
+                <span class="text-emerald-400 small"><i class="bi bi-check-circle-fill"></i> Optimal</span>
+              {% elif zs.avg_fill < 85 %}
+                <span class="text-warning small"><i class="bi bi-exclamation-triangle-fill"></i> Nearing Threshold</span>
+              {% else %}
+                <span class="text-danger small"><i class="bi bi-x-circle-fill"></i> Critical Load</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  // Chart 1: Weight Volume Over Time
+  const weightCtx = document.getElementById("weightAnalyticsChart").getContext("2d");
+  new Chart(weightCtx, {
+    type: "bar",
+    data: {
+      labels: ["Week 1", "Week 2", "Week 3", "Week 4 (Current)"],
+      datasets: [{
+        label: "Waste Collected (kg)",
+        data: [142.5, 188.0, 215.3, {{ total_weight }}],
+        backgroundColor: "rgba(16, 185, 129, 0.75)",
+        borderRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: "rgba(255,255,255,0.06)" }, beginAtZero: true }
+      }
+    }
+  });
+
+  // Chart 2: Zone Fill Comparison
+  const zoneCtx = document.getElementById("zoneComparisonChart").getContext("2d");
+  new Chart(zoneCtx, {
+    type: "bar",
+    data: {
+      labels: [{% for zs in zone_stats %}{{ zs.code | tojson }},{% endfor %}],
+      datasets: [{
+        label: "Avg Fill %",
+        data: [{% for zs in zone_stats %}{{ zs.avg_fill }},{% endfor %}],
+        backgroundColor: ["#10b981", "#38bdf8", "#fbbf24"],
+        borderRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: "rgba(255,255,255,0.06)" }, beginAtZero: true, max: 100 }
+      }
+    }
+  });
+});
+</script>
+{% endblock %}

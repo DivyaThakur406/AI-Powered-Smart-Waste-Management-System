@@ -1,0 +1,966 @@
+import csv
+import io
+from datetime import datetime, timedelta
+from sqlalchemy import case, or_
+from flask import (
+    Blueprint,
+    render_template,
+    redirect,
+    url_for,
+    request,
+    flash,
+    jsonify,
+    Response,
+    current_app,
+)
+from flask_login import login_required, current_user
+from werkzeug.utils import secure_filename
+
+from app.models import (
+    db,
+    User,
+    Zone,
+    Bin,
+    FillReading,
+    Alert,
+    ClassificationLog,
+    CollectionRecord,
+    Report,
+)
+from app.services.ai_service import AIService
+from app.services.bin_service import BinService
+from app.services.stats_service import StatsService
+from app.utils.decorators import admin_required, staff_required
+
+views_bp = Blueprint("views", __name__)
+
+
+# -----------------------------------------------------------------------------
+# 0. ROOT & DASHBOARD ROUTER
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/")
+def index():
+    """Default landing routing: redirects to role-specific dashboard or login."""
+    if current_user.is_authenticated:
+        return redirect(url_for("views.dashboard"))
+    # Auto-login as admin for immediate presentation if requested via query or fallback to login
+    return redirect(url_for("auth.login"))
+
+
+@views_bp.route("/dashboard")
+@login_required
+def dashboard():
+    """Direct user to the appropriate role-based dashboard."""
+    if current_user.is_admin:
+        return redirect(url_for("views.admin_dashboard"))
+    elif current_user.is_staff:
+        return redirect(url_for("views.staff_dashboard"))
+    else:
+        return redirect(url_for("views.citizen_dashboard"))
+
+
+# -----------------------------------------------------------------------------
+# 1. ADMIN DASHBOARD
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/admin/dashboard")
+@admin_required
+def admin_dashboard():
+    """Admin Overview Dashboard with live metrics, 3 Chart.js graphs, activity and alerts."""
+    stats = StatsService.get_admin_dashboard_stats()
+    return render_template("admin/dashboard.html", stats=stats, page_title="Admin Overview")
+
+
+# -----------------------------------------------------------------------------
+# 2. STAFF DASHBOARD
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/staff/dashboard")
+@staff_required
+def staff_dashboard():
+    """Sanitation Staff Dashboard with assigned collections, zone bins, and alerts."""
+    staff_data = StatsService.get_staff_dashboard_stats(current_user)
+    return render_template("staff/dashboard.html", data=staff_data, page_title="Sanitation Staff Portal")
+
+
+# -----------------------------------------------------------------------------
+# 3. CITIZEN DASHBOARD
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/citizen/dashboard")
+@login_required
+def citizen_dashboard():
+    """Citizen Dashboard with AI Scanner widget, nearby bins, and classification logs."""
+    citizen_data = StatsService.get_citizen_dashboard_stats(current_user)
+    return render_template("citizen/dashboard.html", data=citizen_data, page_title="Citizen Eco Portal")
+
+
+# -----------------------------------------------------------------------------
+# 4. AI WASTE SCANNER / CLASSIFICATION
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/scanner", methods=["GET", "POST"])
+@login_required
+def waste_classifier():
+    """AI Waste Scanner page with camera upload, instant classification, and tips."""
+    result = None
+    if request.method == "POST":
+        file = request.files.get("image")
+        notes = request.form.get("notes", "")
+        if file and file.filename != "":
+            try:
+                result = AIService.classify_image(file, user_id=current_user.id, notes=notes)
+                flash(f"Classified as {result['display_name']} ({result['confidence']}%)!", "success")
+            except Exception as exc:
+                flash(f"Classification failed: {exc}", "danger")
+        else:
+            flash("Please choose an image file to classify.", "warning")
+
+    # Recent scans for current user
+    recent_scans = ClassificationLog.query.order_by(
+        ClassificationLog.created_at.desc()
+    ).limit(8).all()
+
+    return render_template(
+        "scanner.html",
+        result=result,
+        recent_scans=recent_scans,
+        page_title="AI Waste Scanner"
+    )
+
+
+@views_bp.route("/api/v1/classify", methods=["POST"])
+@login_required
+def api_classify():
+    """AJAX endpoint for instant in-browser classification."""
+    file = request.files.get("image")
+    notes = request.form.get("notes", "")
+    if not file:
+        return jsonify({"error": "No image file provided"}), 400
+    try:
+        res = AIService.classify_image(file, user_id=current_user.id, notes=notes)
+        return jsonify({"success": True, "data": res}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+
+# -----------------------------------------------------------------------------
+# 5. SMART BINS MANAGEMENT
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/bins")
+@login_required
+def bins():
+    """Smart Bins listing, zone filtering, status indicators, and modal creation."""
+    zone_id = request.args.get("zone_id", type=int)
+    waste_type = request.args.get("waste_type")
+    status = request.args.get("status")
+    search = request.args.get("search")
+
+    bins_list = BinService.get_all_bins(
+        zone_id=zone_id,
+        waste_type=waste_type,
+        status=status,
+        search=search
+    )
+    zones = Zone.query.order_by(Zone.name).all()
+
+    return render_template(
+        "bins.html",
+        bins=bins_list,
+        zones=zones,
+        selected_zone=zone_id,
+        selected_waste_type=waste_type,
+        selected_status=status,
+        search_query=search or "",
+        page_title="Smart Bins"
+    )
+
+
+@views_bp.route("/bins/new", methods=["POST"])
+@admin_required
+def create_bin():
+    """Create a new smart receptacle."""
+    try:
+        data = {
+            "bin_code": request.form.get("bin_code"),
+            "zone_id": request.form.get("zone_id"),
+            "name": request.form.get("name"),
+            "waste_type": request.form.get("waste_type"),
+            "capacity_liters": request.form.get("capacity_liters", 120),
+            "current_fill_level": request.form.get("current_fill_level", 0),
+            "battery_level": request.form.get("battery_level", 100),
+            "latitude": request.form.get("latitude", 12.9716),
+            "longitude": request.form.get("longitude", 77.5946),
+            "address": request.form.get("address", ""),
+            "status": "active",
+        }
+        BinService.create_bin(data)
+        flash("New Smart Bin successfully registered and added to telemetry map!", "success")
+    except Exception as exc:
+        flash(f"Error creating bin: {exc}", "danger")
+
+    return redirect(url_for("views.bins"))
+
+
+@views_bp.route("/bins/<int:bin_id>/update-fill", methods=["POST"])
+@staff_required
+def update_bin_fill(bin_id):
+    """Staff/Admin manually updates telemetry reading for a bin."""
+    new_fill = request.form.get("fill_level", type=float)
+    battery = request.form.get("battery_level", type=float)
+    if new_fill is not None:
+        try:
+            BinService.update_fill_telemetry(bin_id, new_fill, battery)
+            flash(f"Updated bin telemetry to {new_fill:.1f}% fill capacity.", "success")
+        except Exception as exc:
+            flash(f"Update failed: {exc}", "danger")
+    return redirect(request.referrer or url_for("views.bins"))
+
+
+@views_bp.route("/bins/<int:bin_id>/empty", methods=["POST"])
+@staff_required
+def empty_bin(bin_id):
+    """Sanitation Staff marks bin as emptied, resets fill to 0%, and logs collection."""
+    smart_bin = Bin.query.get_or_404(bin_id)
+    fill_before = smart_bin.current_fill_level
+    smart_bin.current_fill_level = 0.0
+    smart_bin.status = "active"
+    smart_bin.last_reading_at = datetime.utcnow()
+
+    # Record completed collection log
+    pickup = CollectionRecord(
+        bin_id=smart_bin.id,
+        staff_id=current_user.id if current_user.is_staff else None,
+        scheduled_date=datetime.utcnow(),
+        collected_at=datetime.utcnow(),
+        status="completed",
+        fill_level_before=fill_before,
+        fill_level_after=0.0,
+        waste_weight_kg=float(request.form.get("weight_kg", 32.5)),
+        route_notes="Emptied by sanitation staff via smart receptacle console.",
+    )
+    db.session.add(pickup)
+
+    # Auto-resolve any open alerts on this bin
+    open_alerts = Alert.query.filter_by(bin_id=smart_bin.id, status="open").all()
+    for al in open_alerts:
+        al.resolve(current_user.id)
+
+    db.session.commit()
+    flash(f"Bin {smart_bin.bin_code} emptied! Reset to 0% fill level.", "success")
+    return redirect(request.referrer or url_for("views.bins"))
+
+
+@views_bp.route("/bins/<int:bin_id>/edit", methods=["POST"])
+@admin_required
+def edit_bin(bin_id):
+    """Administrator updates smart bin parameters."""
+    smart_bin = Bin.query.get_or_404(bin_id)
+    smart_bin.name = request.form.get("name", smart_bin.name).strip()
+    smart_bin.waste_type = request.form.get("waste_type", smart_bin.waste_type)
+    smart_bin.capacity_liters = float(request.form.get("capacity_liters", smart_bin.capacity_liters))
+    smart_bin.address = request.form.get("address", smart_bin.address).strip()
+    zone_id = request.form.get("zone_id")
+    if zone_id:
+        smart_bin.zone_id = int(zone_id)
+    db.session.commit()
+    flash(f"Bin {smart_bin.bin_code} updated successfully.", "success")
+    return redirect(request.referrer or url_for("views.bins"))
+
+
+@views_bp.route("/bins/<int:bin_id>/delete", methods=["POST"])
+@admin_required
+def delete_bin(bin_id):
+    """Administrator deletes a smart bin."""
+    smart_bin = Bin.query.get_or_404(bin_id)
+    code = smart_bin.bin_code
+    db.session.delete(smart_bin)
+    db.session.commit()
+    flash(f"Smart Bin {code} has been permanently deleted from inventory.", "info")
+    return redirect(url_for("views.bins"))
+
+
+
+@views_bp.route("/bins/simulate-telemetry", methods=["POST"])
+@admin_required
+def simulate_telemetry():
+    """Simulate live sensor telemetry wave across all active bins."""
+    count = BinService.simulate_telemetry_wave()
+    flash(f"Simulated live sensor wave across {count} bins. Fill levels and alerts updated!", "info")
+    return redirect(request.referrer or url_for("views.bins"))
+
+
+# -----------------------------------------------------------------------------
+# 6. LIVE MONITORING
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/monitoring")
+@login_required
+def live_monitoring():
+    """Live Monitoring telemetry center with real-time gauges and GIS map data."""
+    all_bins = Bin.query.order_by(Bin.current_fill_level.desc()).all()
+    zones = Zone.query.all()
+    critical_bins = [b for b in all_bins if b.current_fill_level >= 85.0]
+    near_full_bins = [b for b in all_bins if 70.0 <= b.current_fill_level < 85.0]
+    
+    return render_template(
+        "monitoring.html",
+        bins=all_bins,
+        zones=zones,
+        critical_bins=critical_bins,
+        near_full_bins=near_full_bins,
+        page_title="Live Monitoring"
+    )
+
+
+# -----------------------------------------------------------------------------
+# 7. ALERTS
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/alerts")
+@login_required
+def alerts():
+    """Urban Intelligence Command Center: Operational Alerts & Incident Telemetry."""
+    # Ensure realistic operational alerts exist in development
+    BinService.ensure_realistic_alerts_seeded()
+
+    status_filter = request.args.get("status", "all")
+    severity_filter = request.args.get("severity", "")
+    type_filter = request.args.get("type", "")
+    search_query = request.args.get("search", "").strip()
+    sort_by = request.args.get("sort", "date_desc")
+
+    # Global KPI Summary metrics (computed from entire database, independent of active filter)
+    total_alerts_count = Alert.query.count()
+    open_alerts_count = Alert.query.filter_by(status="open").count()
+    ack_alerts_count = Alert.query.filter_by(status="acknowledged").count()
+    critical_alerts_count = Alert.query.filter_by(severity="critical").count()
+    resolved_alerts_count = Alert.query.filter_by(status="resolved").count()
+    active_alerts_count = open_alerts_count + ack_alerts_count
+
+    res_rate = round((resolved_alerts_count / total_alerts_count * 100), 1) if total_alerts_count > 0 else 100.0
+
+    summary_stats = {
+        "total": total_alerts_count,
+        "open": open_alerts_count,
+        "acknowledged": ack_alerts_count,
+        "active": active_alerts_count,
+        "critical": critical_alerts_count,
+        "resolved": resolved_alerts_count,
+        "resolution_rate": res_rate,
+    }
+
+    # Fleet Health Metrics
+    total_bins = Bin.query.count()
+    overflow_bins = Bin.query.filter(Bin.current_fill_level >= 85.0).count()
+    near_full_bins = Bin.query.filter(Bin.current_fill_level >= 70.0, Bin.current_fill_level < 85.0).count()
+    normal_bins = max(0, total_bins - overflow_bins - near_full_bins)
+    avg_fill = round(db.session.query(db.func.avg(Bin.current_fill_level)).scalar() or 0.0, 1)
+    avg_battery = round(db.session.query(db.func.avg(Bin.battery_level)).scalar() or 0.0, 1)
+
+    fleet_health = {
+        "total_bins": total_bins,
+        "normal_bins": normal_bins,
+        "near_full_bins": near_full_bins,
+        "overflow_bins": overflow_bins,
+        "normal_pct": round((normal_bins / total_bins * 100), 1) if total_bins > 0 else 100.0,
+        "near_full_pct": round((near_full_bins / total_bins * 100), 1) if total_bins > 0 else 0.0,
+        "overflow_pct": round((overflow_bins / total_bins * 100), 1) if total_bins > 0 else 0.0,
+        "avg_fill": avg_fill,
+        "avg_battery": avg_battery,
+        "online_rate": 99.4,
+    }
+
+    # Chart Data 1: Type Distribution
+    type_counts = dict(db.session.query(Alert.alert_type, db.func.count(Alert.id)).group_by(Alert.alert_type).all())
+    type_chart_labels = ["Bin Overflow", "Near Full", "Low Battery", "Sensor Fault", "Illegal Dumping", "Collection Delay"]
+    type_chart_keys = ["overflow", "near_full", "battery_low", "sensor_fault", "illegal_dumping", "collection_delay"]
+    type_chart_values = [type_counts.get(k, 0) for k in type_chart_keys]
+
+    # Chart Data 2: Severity Distribution
+    sev_counts = dict(db.session.query(Alert.severity, db.func.count(Alert.id)).group_by(Alert.severity).all())
+    sev_chart_labels = ["Critical Priority", "High Priority", "Medium Priority"]
+    sev_chart_values = [sev_counts.get("critical", 0), sev_counts.get("high", 0), sev_counts.get("medium", 0)]
+
+    # Chart Data 3: Alerts Over Time (Past 7 days)
+    now = datetime.utcnow()
+    timeline_labels = []
+    timeline_counts = []
+    for i in range(6, -1, -1):
+        day_date = (now - timedelta(days=i)).date()
+        timeline_labels.append(day_date.strftime("%a (%b %d)"))
+        d_start = datetime.combine(day_date, datetime.min.time())
+        d_end = datetime.combine(day_date, datetime.max.time())
+        c = Alert.query.filter(Alert.triggered_at >= d_start, Alert.triggered_at <= d_end).count()
+        timeline_counts.append(c)
+
+    chart_payload = {
+        "type_labels": type_chart_labels,
+        "type_values": type_chart_values,
+        "sev_labels": sev_chart_labels,
+        "sev_values": sev_chart_values,
+        "timeline_labels": timeline_labels,
+        "timeline_values": timeline_counts,
+    }
+
+    # Live Activity Feed (latest 7 events)
+    recent_alerts = Alert.query.order_by(Alert.triggered_at.desc()).limit(7).all()
+
+    # Query with joins for searching across related entities
+    query = Alert.query.join(Bin, Alert.bin_id == Bin.id, isouter=True).join(Zone, Alert.zone_id == Zone.id, isouter=True)
+
+    if status_filter != "all":
+        query = query.filter(Alert.status == status_filter)
+    if severity_filter:
+        query = query.filter(Alert.severity == severity_filter)
+    if type_filter:
+        query = query.filter(Alert.alert_type == type_filter)
+    if search_query:
+        sq = f"%{search_query}%"
+        query = query.filter(
+            or_(
+                Bin.bin_code.ilike(sq),
+                Bin.name.ilike(sq),
+                Bin.address.ilike(sq),
+                Zone.name.ilike(sq),
+                Alert.message.ilike(sq),
+                Alert.alert_type.ilike(sq),
+            )
+        )
+
+    # Sorting
+    if sort_by == "date_asc":
+        query = query.order_by(Alert.triggered_at.asc())
+    elif sort_by == "priority_desc":
+        priority_weight = case(
+            (Alert.severity == "critical", 1),
+            (Alert.severity == "high", 2),
+            (Alert.severity == "medium", 3),
+            else_=4
+        )
+        query = query.order_by(priority_weight, Alert.triggered_at.desc())
+    elif sort_by == "fill_desc":
+        query = query.order_by(Bin.current_fill_level.desc(), Alert.triggered_at.desc())
+    else:  # date_desc
+        query = query.order_by(Alert.triggered_at.desc())
+
+    alerts_list = query.all()
+
+    alert_types_list = [
+        {"code": "overflow", "label": "Bin Overflow"},
+        {"code": "near_full", "label": "Near Full Warning"},
+        {"code": "battery_low", "label": "Low Battery"},
+        {"code": "sensor_fault", "label": "Sensor Malfunction"},
+        {"code": "illegal_dumping", "label": "Illegal Dumping"},
+        {"code": "collection_delay", "label": "Collection Delay"},
+    ]
+
+    return render_template(
+        "alerts.html",
+        alerts=alerts_list,
+        summary_stats=summary_stats,
+        fleet_health=fleet_health,
+        chart_payload=chart_payload,
+        recent_feed=recent_alerts,
+        selected_status=status_filter,
+        selected_severity=severity_filter,
+        selected_type=type_filter,
+        search_query=search_query,
+        selected_sort=sort_by,
+        alert_types=alert_types_list,
+        page_title="Urban Intelligence • Operational Alerts"
+    )
+
+
+@views_bp.route("/alerts/<int:alert_id>/json")
+@login_required
+def alert_detail_json(alert_id):
+    """Return JSON details of an individual alert for modal viewing."""
+    alert = Alert.query.get_or_404(alert_id)
+    return jsonify(alert.to_dict())
+
+
+@views_bp.route("/alerts/<int:alert_id>/acknowledge", methods=["POST"])
+@staff_required
+def acknowledge_alert(alert_id):
+    """Mark alert as acknowledged."""
+    alert = Alert.query.get_or_404(alert_id)
+    alert.acknowledge()
+    db.session.commit()
+    if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return jsonify({"success": True, "message": f"Alert #{alert.id} acknowledged.", "status": alert.status})
+    flash(f"Alert #{alert.id} acknowledged.", "info")
+    return redirect(request.referrer or url_for("views.alerts"))
+
+
+@views_bp.route("/alerts/<int:alert_id>/resolve", methods=["POST"])
+@staff_required
+def resolve_alert(alert_id):
+    """Mark alert as resolved."""
+    alert = Alert.query.get_or_404(alert_id)
+    alert.resolve(current_user.id)
+    db.session.commit()
+    if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return jsonify({
+            "success": True,
+            "message": f"Alert #{alert.id} resolved by {current_user.full_name}!",
+            "status": alert.status,
+            "resolved_by": current_user.full_name,
+            "resolved_at": alert.resolved_at.strftime("%Y-%m-%d %H:%M") if alert.resolved_at else None
+        })
+    flash(f"Alert #{alert.id} resolved by {current_user.full_name}!", "success")
+    return redirect(request.referrer or url_for("views.alerts"))
+
+
+# -----------------------------------------------------------------------------
+# 8. COLLECTIONS MANAGEMENT
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/collections")
+@login_required
+def collections():
+    """Sanitation collection runs, scheduling, and historical records."""
+    status_filter = request.args.get("status", "all")
+    query = CollectionRecord.query
+    if status_filter != "all":
+        query = query.filter_by(status=status_filter)
+    
+    # If sanitation staff, show their tasks first
+    if current_user.is_staff:
+        records = query.filter(
+            (CollectionRecord.staff_id == current_user.id) | (CollectionRecord.staff_id.is_(None))
+        ).order_by(CollectionRecord.scheduled_date.desc()).all()
+    else:
+        records = query.order_by(CollectionRecord.scheduled_date.desc()).all()
+
+    staff_members = User.query.filter_by(role="staff", is_active=True).all()
+    bins_available = Bin.query.order_by(Bin.bin_code).all()
+
+    return render_template(
+        "collections.html",
+        collections=records,
+        staff_members=staff_members,
+        bins=bins_available,
+        selected_status=status_filter,
+        page_title="Collections"
+    )
+
+
+@views_bp.route("/collections/new", methods=["POST"])
+@staff_required
+def create_collection():
+    """Schedule a new waste collection pickup."""
+    try:
+        bin_id = int(request.form.get("bin_id"))
+        staff_id = request.form.get("staff_id")
+        scheduled_date_str = request.form.get("scheduled_date")
+        notes = request.form.get("route_notes", "")
+
+        sched_dt = datetime.strptime(scheduled_date_str, "%Y-%m-%dT%H:%M") if scheduled_date_str else datetime.utcnow()
+
+        record = CollectionRecord(
+            bin_id=bin_id,
+            staff_id=int(staff_id) if staff_id else None,
+            scheduled_date=sched_dt,
+            status="scheduled",
+            route_notes=notes,
+        )
+        db.session.add(record)
+        db.session.commit()
+        flash("Collection task scheduled successfully!", "success")
+    except Exception as exc:
+        flash(f"Error scheduling collection: {exc}", "danger")
+
+    return redirect(url_for("views.collections"))
+
+
+@views_bp.route("/collections/<int:record_id>/start", methods=["POST"])
+@staff_required
+def start_collection(record_id):
+    """Mark collection run as in-progress."""
+    record = CollectionRecord.query.get_or_404(record_id)
+    record.status = "in_progress"
+    if not record.staff_id:
+        record.staff_id = current_user.id
+    db.session.commit()
+    flash(f"Collection for {record.bin.bin_code} marked as In Progress.", "info")
+    return redirect(url_for("views.collections"))
+
+
+@views_bp.route("/collections/<int:record_id>/complete", methods=["POST"])
+@staff_required
+def complete_collection(record_id):
+    """Mark collection complete, record waste weight, and reset bin fill level."""
+    record = CollectionRecord.query.get_or_404(record_id)
+    weight = request.form.get("waste_weight_kg", type=float) or 35.0
+    notes = request.form.get("route_notes", "")
+    record.complete_collection(weight_kg=weight, notes=notes)
+    
+    # Auto-resolve related open overflow alerts on this bin
+    open_alerts = Alert.query.filter_by(bin_id=record.bin_id, status="open").all()
+    for al in open_alerts:
+        al.resolve(current_user.id)
+
+    db.session.commit()
+    flash(f"Collection completed! Logged {weight:.1f} kg. Bin {record.bin.bin_code} reset to 0% fill level.", "success")
+    return redirect(url_for("views.collections"))
+
+
+# -----------------------------------------------------------------------------
+# 9. ANALYTICS
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/analytics")
+@login_required
+def analytics():
+    """Detailed municipal solid waste analytics, volume totals, and efficiency trends."""
+    total_bins = Bin.query.count()
+    total_collected_weight = (
+        db.session.query(db.func.sum(CollectionRecord.waste_weight_kg))
+        .filter(CollectionRecord.status == "completed")
+        .scalar() or 0.0
+    )
+    total_completed_collections = CollectionRecord.query.filter_by(status="completed").count()
+    total_classifications = ClassificationLog.query.count()
+    resolved_alerts_count = Alert.query.filter_by(status="resolved").count()
+
+    zones = Zone.query.all()
+    zone_stats = []
+    for z in zones:
+        b_count = len(z.bins)
+        avg_fill = (sum(b.current_fill_level for b in z.bins) / b_count) if b_count > 0 else 0.0
+        zone_stats.append({
+            "name": z.name,
+            "code": z.code,
+            "bin_count": b_count,
+            "avg_fill": round(avg_fill, 1),
+            "alerts": len(z.alerts),
+        })
+
+    return render_template(
+        "analytics.html",
+        total_bins=total_bins,
+        total_weight=round(total_collected_weight, 1),
+        completed_collections=total_completed_collections,
+        total_classifications=total_classifications,
+        resolved_alerts=resolved_alerts_count,
+        zone_stats=zone_stats,
+        page_title="Analytics"
+    )
+
+
+@views_bp.route("/analytics/export-csv")
+@login_required
+def export_csv():
+    """Download bin performance and telemetry metrics as CSV."""
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "Bin Code", "Name", "Zone", "Waste Type", "Current Fill %", "Battery %", "Status", "Address"
+    ])
+
+    bins = Bin.query.all()
+    for b in bins:
+        writer.writerow([
+            b.bin_code,
+            b.name,
+            b.zone.name if b.zone else "",
+            b.waste_type,
+            b.current_fill_level,
+            b.battery_level,
+            b.status,
+            b.address or "",
+        ])
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment;filename=ecosmart_bins_report.csv"}
+    )
+
+
+# -----------------------------------------------------------------------------
+# 10. CITIZEN & FIELD REPORTS
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/reports")
+@login_required
+def reports():
+    """Incident reports list with submission modal and admin resolution."""
+    status_filter = request.args.get("status", "all")
+    query = Report.query
+    if status_filter != "all":
+        query = query.filter_by(status=status_filter)
+
+    reports_list = query.order_by(Report.created_at.desc()).all()
+    bins_list = Bin.query.order_by(Bin.bin_code).all()
+    zones_list = Zone.query.order_by(Zone.name).all()
+
+    return render_template(
+        "reports.html",
+        reports=reports_list,
+        bins=bins_list,
+        zones=zones_list,
+        selected_status=status_filter,
+        page_title="Reports"
+    )
+
+
+@views_bp.route("/reports/new", methods=["POST"])
+@login_required
+def create_report():
+    """Submit a new citizen/field issue report."""
+    try:
+        report_type = request.form.get("report_type", "general")
+        description = request.form.get("description", "").strip()
+        bin_id = request.form.get("bin_id")
+        zone_id = request.form.get("zone_id")
+        lat = request.form.get("latitude", type=float)
+        lng = request.form.get("longitude", type=float)
+
+        if not description:
+            flash("Please provide an incident description.", "warning")
+            return redirect(url_for("views.reports"))
+
+        # Optional photo upload
+        saved_filename = None
+        file = request.files.get("photo")
+        if file and file.filename != "":
+            fname = secure_filename(file.filename)
+            upload_dir = current_app.config["REPORT_UPLOADS"]
+            upload_dir.mkdir(parents=True, exist_ok=True)
+            saved_filename = f"rep_{int(datetime.utcnow().timestamp())}_{fname}"
+            file.save(str(upload_dir / saved_filename))
+
+        new_rep = Report(
+            user_id=current_user.id,
+            bin_id=int(bin_id) if bin_id else None,
+            zone_id=int(zone_id) if zone_id else None,
+            report_type=report_type,
+            description=description,
+            image_filename=saved_filename,
+            latitude=lat,
+            longitude=lng,
+            status="pending",
+        )
+        db.session.add(new_rep)
+        db.session.commit()
+        flash("Incident report submitted successfully! Our dispatch team has been notified.", "success")
+    except Exception as exc:
+        flash(f"Error submitting report: {exc}", "danger")
+
+    return redirect(url_for("views.reports"))
+
+
+@views_bp.route("/reports/<int:report_id>/update-status", methods=["POST"])
+@admin_required
+def update_report_status(report_id):
+    """Admin updates report investigation status."""
+    report = Report.query.get_or_404(report_id)
+    new_status = request.form.get("status")
+    notes = request.form.get("admin_notes", "")
+    if new_status in ["pending", "investigating", "resolved", "dismissed"]:
+        report.status = new_status
+        if notes:
+            report.admin_notes = notes
+        db.session.commit()
+        flash(f"Report #{report.id} marked as {new_status.capitalize()}.", "success")
+    return redirect(url_for("views.reports"))
+
+
+# -----------------------------------------------------------------------------
+# 11. USER MANAGEMENT
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/users")
+@admin_required
+def user_management():
+    """Directory of system users, role filters, and add user modal."""
+    role_filter = request.args.get("role", "all")
+    query = User.query
+    if role_filter != "all":
+        query = query.filter_by(role=role_filter)
+    users_list = query.order_by(User.created_at.desc()).all()
+    zones = Zone.query.order_by(Zone.name).all()
+
+    return render_template(
+        "users.html",
+        users=users_list,
+        zones=zones,
+        selected_role=role_filter,
+        page_title="User Management"
+    )
+
+
+@views_bp.route("/users/new", methods=["POST"])
+@admin_required
+def create_user():
+    """Admin registers a new user or staff member."""
+    try:
+        username = request.form.get("username", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        full_name = request.form.get("full_name", "").strip()
+        role = request.form.get("role", "citizen")
+        phone = request.form.get("phone", "")
+        zone_id = request.form.get("zone_id")
+        password = request.form.get("password", "EcoSmart@2026")
+
+        if User.query.filter_by(username=username).first():
+            flash("Username already exists.", "danger")
+            return redirect(url_for("views.user_management"))
+
+        new_u = User(
+            username=username,
+            email=email,
+            full_name=full_name or username,
+            role=role,
+            phone=phone,
+            zone_id=int(zone_id) if zone_id else None,
+            is_active=True,
+        )
+        new_u.set_password(password)
+        db.session.add(new_u)
+        db.session.commit()
+        flash(f"User account created for {new_u.full_name} ({new_u.role.capitalize()})!", "success")
+    except Exception as exc:
+        flash(f"Error creating user: {exc}", "danger")
+
+    return redirect(url_for("views.user_management"))
+
+
+@views_bp.route("/users/<int:user_id>/toggle-status", methods=["POST"])
+@admin_required
+def toggle_user_status(user_id):
+    """Toggle user active / inactive status."""
+    user = User.query.get_or_404(user_id)
+    if user.id == current_user.id:
+        flash("You cannot deactivate your own administrative account.", "warning")
+        return redirect(url_for("views.user_management"))
+
+    user.is_active = not user.is_active
+    db.session.commit()
+    state = "activated" if user.is_active else "deactivated"
+    flash(f"Account for {user.username} has been {state}.", "info")
+    return redirect(url_for("views.user_management"))
+
+
+@views_bp.route("/users/<int:user_id>/delete", methods=["POST"])
+@admin_required
+def delete_user(user_id):
+    """Administrator deletes user account."""
+    user = User.query.get_or_404(user_id)
+    if user.id == current_user.id:
+        flash("You cannot delete your own administrative account.", "warning")
+        return redirect(url_for("views.user_management"))
+
+    username = user.username
+    db.session.delete(user)
+    db.session.commit()
+    flash(f"User account for '{username}' has been deleted.", "info")
+    return redirect(url_for("views.user_management"))
+
+
+
+# -----------------------------------------------------------------------------
+# 12. PROFILE & SETTINGS
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/settings", methods=["GET", "POST"])
+@login_required
+def settings():
+    """Profile settings, username & personal information update, password change, and system thresholds."""
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "profile":
+            new_username = request.form.get("username", "").strip()
+            new_full_name = request.form.get("full_name", "").strip()
+            new_email = request.form.get("email", "").strip().lower()
+            new_phone = request.form.get("phone", "").strip()
+
+            # 1. Validate Username
+            if not new_username:
+                flash("Username cannot be empty. Please provide a valid username.", "danger")
+                return redirect(url_for("views.settings"))
+
+            valid_u, err_u = User.validate_username(new_username)
+            if not valid_u:
+                flash(err_u, "danger")
+                return redirect(url_for("views.settings"))
+
+            # Check uniqueness of username against other accounts
+            if new_username != current_user.username:
+                existing_user = User.query.filter(User.username == new_username, User.id != current_user.id).first()
+                if existing_user:
+                    flash(f"The username '{new_username}' is already taken by another account. Please choose a different username.", "danger")
+                    return redirect(url_for("views.settings"))
+
+            # 2. Validate Full Name
+            if not new_full_name:
+                flash("Full Name cannot be empty.", "danger")
+                return redirect(url_for("views.settings"))
+            if len(new_full_name) > 120:
+                flash("Full Name cannot exceed 120 characters.", "danger")
+                return redirect(url_for("views.settings"))
+
+            # 3. Validate Email
+            if not new_email:
+                flash("Email address cannot be empty.", "danger")
+                return redirect(url_for("views.settings"))
+
+            valid_e, err_e = User.validate_email(new_email)
+            if not valid_e:
+                flash(err_e, "danger")
+                return redirect(url_for("views.settings"))
+
+            # Check uniqueness of email against other accounts
+            if new_email != current_user.email:
+                existing_email = User.query.filter(User.email == new_email, User.id != current_user.id).first()
+                if existing_email:
+                    flash(f"The email address '{new_email}' is already registered to another account.", "danger")
+                    return redirect(url_for("views.settings"))
+
+            # 4. Validate Contact Number (Optional)
+            valid_ph, err_ph = User.validate_phone(new_phone)
+            if not valid_ph:
+                flash(err_ph, "danger")
+                return redirect(url_for("views.settings"))
+
+            # 5. Persist updates securely to SQLite (role is protected and cannot be self-modified)
+            try:
+                prev_username = current_user.username
+                current_user.username = new_username
+                current_user.full_name = new_full_name
+                current_user.email = new_email
+                current_user.phone = new_phone or None
+                current_user.updated_at = datetime.utcnow()
+                db.session.commit()
+
+                if prev_username != new_username:
+                    flash(f"Profile updated successfully! Your username was changed from '{prev_username}' to '{new_username}'.", "success")
+                else:
+                    flash("Profile details updated successfully!", "success")
+            except Exception as exc:
+                db.session.rollback()
+                current_app.logger.error(f"Error updating user profile: {exc}")
+                flash("A database error occurred while updating profile details. Please try again.", "danger")
+
+            return redirect(url_for("views.settings"))
+        elif action == "password":
+            cur_pass = request.form.get("current_password", "")
+            new_pass = request.form.get("new_password", "")
+            conf_pass = request.form.get("confirm_password", "")
+
+            if not current_user.check_password(cur_pass):
+                flash("Current password is incorrect.", "danger")
+            elif new_pass != conf_pass:
+                flash("New passwords do not match.", "warning")
+            elif len(new_pass) < 6:
+                flash("New password must be at least 6 characters.", "warning")
+            else:
+                current_user.set_password(new_pass)
+                db.session.commit()
+                flash("Password changed successfully!", "success")
+
+    return render_template("settings.html", page_title="Settings")

@@ -1,0 +1,63 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
+venv/
+env/
+ENV/
+.venv/
+
+# Environment Variables
+.env
+.env.local
+
+# Databases
+*.sqlite
+*.sqlite3
+*.db
+instance/
+data/*.db
+
+# Uploads & User Media (keep directory structure with .gitkeep)
+app/static/uploads/classifications/*
+!app/static/uploads/classifications/.gitkeep
+app/static/uploads/reports/*
+!app/static/uploads/reports/.gitkeep
+
+# ML Models & checkpoints
+app/ml/weights/*.h5
+app/ml/weights/*.keras
+!app/ml/weights/.gitkeep
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS specific files
+.DS_Store
+Thumbs.db
