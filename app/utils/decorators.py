@@ -1,5 +1,5 @@
 from functools import wraps
-from flask import flash, redirect, url_for, request, jsonify, abort
+from flask import flash, redirect, url_for, request, jsonify, render_template
 from flask_login import current_user
 
 
@@ -33,8 +33,13 @@ def admin_required(f):
                     "message": "Administrative privileges required.",
                     "status_code": 403
                 }), 403
-            flash("Access denied: Administrative privileges required to perform this action.", "danger")
-            return redirect(url_for("views.dashboard")), 403
+            return render_template(
+                "errors/error.html",
+                error_code=403,
+                error_title="Access Denied (Administrator Only)",
+                error_message="Your account does not have municipal administrator privileges to perform this action.",
+                error_icon="bi-shield-lock",
+            ), 403
         return f(*args, **kwargs)
     return decorated_function
 
@@ -60,8 +65,13 @@ def staff_required(f):
                     "message": "Sanitation staff or administrator privileges required.",
                     "status_code": 403
                 }), 403
-            flash("Access denied: Sanitation staff privileges required.", "danger")
-            return redirect(url_for("views.dashboard")), 403
+            return render_template(
+                "errors/error.html",
+                error_code=403,
+                error_title="Access Denied (Staff Authorization Required)",
+                error_message="This operational console is restricted to authorized municipal sanitation staff and administrators.",
+                error_icon="bi-shield-exclamation",
+            ), 403
         return f(*args, **kwargs)
     return decorated_function
 

@@ -51,6 +51,7 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     PERMANENT_SESSION_LIFETIME = 86400  # 24 hours
+    WTF_CSRF_ENABLED = True
     
     # Smart Bin Alert Thresholds (in percentage)
     ALERT_NEAR_FULL_THRESHOLD = float(os.getenv("ALERT_NEAR_FULL_THRESHOLD", 70.0))

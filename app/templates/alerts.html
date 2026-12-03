@@ -45,6 +45,7 @@
 
       {% if current_user.is_admin %}
       <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-urban-sim" title="Inject simulated telemetry sensor wave">
           <i class="bi bi-broadcast"></i>
           <span class="d-none d-md-inline ms-1">Simulate Wave</span>
@@ -478,6 +479,7 @@
                     <!-- Acknowledge Button (Open alerts only, Staff & Admin) -->
                     {% if alert.status == 'open' and current_user.role in ['admin', 'staff'] %}
                     <form method="POST" action="{{ url_for('views.acknowledge_alert', alert_id=alert.id) }}" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <button type="submit" class="btn btn-sm btn-surface py-1 px-2 text-warning" title="Acknowledge Alert">
                         <i class="bi bi-eye"></i> Ack
                       </button>
@@ -487,6 +489,7 @@
                     <!-- Resolve Button (Open or Ack alerts, Staff & Admin) -->
                     {% if alert.status != 'resolved' and current_user.role in ['admin', 'staff'] %}
                     <form method="POST" action="{{ url_for('views.resolve_alert', alert_id=alert.id) }}" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <button type="submit" class="btn btn-sm btn-emerald py-1 px-2" title="Mark Alert as Resolved">
                         <i class="bi bi-check2"></i> Resolve
                       </button>
@@ -513,8 +516,9 @@
                       <a href="{{ url_for('views.alerts') }}" class="btn btn-sm btn-surface">
                         <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Filters
                       </a>
-                      {% if current_user.role in ['admin', 'staff'] %}
+                      {% if current_user.is_admin %}
                       <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-sm btn-emerald">
                           <i class="bi bi-broadcast me-1"></i> Simulate Telemetry Wave
                         </button>
@@ -903,13 +907,14 @@ document.addEventListener("DOMContentLoaded", function () {
       const actionsContainer = document.getElementById("drawerActionButtons");
       actionsContainer.innerHTML = "";
 
+      const csrfTokenVal = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || "{{ csrf_token() }}";
       const userRole = "{{ current_user.role if current_user.is_authenticated else 'guest' }}";
       if (userRole === "admin" || userRole === "staff") {
         if (d.status === "OPEN") {
           const ackForm = document.createElement("form");
           ackForm.method = "POST";
           ackForm.action = `/alerts/${d.alertId}/acknowledge`;
-          ackForm.innerHTML = `<button type="submit" class="btn btn-surface text-warning w-100 py-2"><i class="bi bi-eye me-1"></i> Acknowledge Incident</button>`;
+          ackForm.innerHTML = `<input type="hidden" name="csrf_token" value="${csrfTokenVal}"><button type="submit" class="btn btn-surface text-warning w-100 py-2"><i class="bi bi-eye me-1"></i> Acknowledge Incident</button>`;
           actionsContainer.appendChild(ackForm);
         }
 
@@ -917,7 +922,7 @@ document.addEventListener("DOMContentLoaded", function () {
           const resForm = document.createElement("form");
           resForm.method = "POST";
           resForm.action = `/alerts/${d.alertId}/resolve`;
-          resForm.innerHTML = `<button type="submit" class="btn btn-emerald w-100 py-2"><i class="bi bi-check2 me-1"></i> Mark as Resolved</button>`;
+          resForm.innerHTML = `<input type="hidden" name="csrf_token" value="${csrfTokenVal}"><button type="submit" class="btn btn-emerald w-100 py-2"><i class="bi bi-check2 me-1"></i> Mark as Resolved</button>`;
           actionsContainer.appendChild(resForm);
         }
       }

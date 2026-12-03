@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Master Administrator Setup | ECO-SMART</title>
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -62,6 +63,7 @@
     </div>
 
     <form method="POST" action="{{ url_for('auth.initial_admin_setup') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="row g-2 mb-3">
         <div class="col-md-6">
           <label class="form-label-custom" for="username">Admin Username *</label>

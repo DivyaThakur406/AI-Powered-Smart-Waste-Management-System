@@ -73,6 +73,7 @@
       </div>
 
       <form method="POST" action="{{ url_for('views.settings') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="profile">
 
         <!-- Username (Editable) -->
@@ -160,6 +161,7 @@
       </div>
 
       <form method="POST" action="{{ url_for('views.settings') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="password">
 
         <div class="mb-3">

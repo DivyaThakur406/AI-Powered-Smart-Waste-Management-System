@@ -12,6 +12,7 @@ sys.path.insert(0, str(BASE_DIR))
 
 from app import create_app
 from app.models import db, User, Bin, Alert, CollectionRecord, Report, ClassificationLog
+from scripts.test_helpers import create_csrf_client
 
 
 def generate_test_image(color=(34, 139, 34)):
@@ -29,7 +30,7 @@ def test_complete_workflows():
     print("=" * 70)
 
     app = create_app("development")
-    client = app.test_client()
+    client = create_csrf_client(app)
 
     with app.app_context():
         # Clean up any leftover test bin from previous runs to ensure test idempotency

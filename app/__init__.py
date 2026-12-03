@@ -1,6 +1,8 @@
 import os
+import hmac
+import secrets
 import logging
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, session, render_template, abort
 from flask_login import LoginManager
 from config import config_by_name
 from app.models import db, User, Alert
@@ -13,7 +15,17 @@ login_manager.login_message_category = "info"
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    try:
+        return db.session.get(User, int(user_id))
+    except (TypeError, ValueError):
+        return None
+
+
+def generate_csrf_token() -> str:
+    """Generate or return the per-session CSRF protection token."""
+    if "_csrf_token" not in session:
+        session["_csrf_token"] = secrets.token_urlsafe(32)
+    return session["_csrf_token"]
 
 
 @login_manager.unauthorized_handler
@@ -68,6 +80,31 @@ def create_app(config_name: str = None) -> Flask:
     # Initialize authentication manager
     login_manager.init_app(app)
 
+    # Expose CSRF token helper globally in Jinja templates
+    app.jinja_env.globals["csrf_token"] = generate_csrf_token
+
+    # Enforce CSRF Protection on state-changing requests
+    @app.before_request
+    def verify_csrf_token():
+        if not app.config.get("WTF_CSRF_ENABLED", True):
+            return
+        if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+            return
+        # Allow stateless hardware IoT telemetry ingestion using X-API-Key
+        if request.path.startswith("/api/v1/bins/") and request.path.endswith("/telemetry") and request.headers.get("X-API-Key"):
+            return
+
+        session_token = session.get("_csrf_token")
+        submitted_token = (
+            request.form.get("csrf_token")
+            or request.headers.get("X-CSRF-Token")
+            or request.headers.get("X-CSRFToken")
+        )
+        if not session_token or not submitted_token or not hmac.compare_digest(str(session_token), str(submitted_token)):
+            if request.path.startswith("/api/") or request.is_json:
+                return jsonify({"error": "Invalid or missing CSRF token", "status_code": 400}), 400
+            abort(400, description="Security validation failed: missing or invalid CSRF token. Please refresh the page and try again.")
+
     # Context processor for global template variables
     @app.context_processor
     def inject_global_data():
@@ -107,18 +144,66 @@ def create_app(config_name: str = None) -> Flask:
         return response
 
     # Error Handlers
+    @app.errorhandler(400)
+    def handle_400(err):
+        if request.path.startswith("/api/") or request.is_json:
+            return jsonify({"error": str(getattr(err, "description", "Bad request")), "status_code": 400}), 400
+        return render_template(
+            "errors/error.html",
+            error_code=400,
+            error_title="Bad Request",
+            error_message=getattr(err, "description", "Your request could not be validated. Please refresh and try again."),
+            error_icon="bi-exclamation-triangle",
+        ), 400
+
+    @app.errorhandler(403)
+    def handle_403(err):
+        if request.path.startswith("/api/") or request.is_json:
+            return jsonify({"error": "Forbidden", "status_code": 403}), 403
+        return render_template(
+            "errors/error.html",
+            error_code=403,
+            error_title="Access Denied",
+            error_message="You do not have permission to access this resource.",
+            error_icon="bi-shield-lock",
+        ), 403
+
     @app.errorhandler(404)
     def handle_404(err):
         if request.path.startswith("/api/"):
             return jsonify({"error": "Resource not found", "status_code": 404}), 404
-        return "Page not found (404)", 404
+        return render_template(
+            "errors/error.html",
+            error_code=404,
+            error_title="Page Not Found",
+            error_message="The requested page or telemetry endpoint does not exist.",
+            error_icon="bi-compass",
+        ), 404
+
+    @app.errorhandler(413)
+    def handle_413(err):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Uploaded file exceeds 16 MB size limit", "status_code": 413}), 413
+        return render_template(
+            "errors/error.html",
+            error_code=413,
+            error_title="File Too Large",
+            error_message="The uploaded file exceeds the maximum allowed 16 MB limit.",
+            error_icon="bi-file-earmark-x",
+        ), 413
 
     @app.errorhandler(500)
     def handle_500(err):
         app.logger.error(f"Internal server error: {err}")
         if request.path.startswith("/api/"):
             return jsonify({"error": "Internal server error", "status_code": 500}), 500
-        return "Internal server error (500)", 500
+        return render_template(
+            "errors/error.html",
+            error_code=500,
+            error_title="Internal Server Error",
+            error_message="An unexpected system error occurred. Our diagnostics team has logged the incident.",
+            error_icon="bi-bug",
+        ), 500
 
     # Auto-initialize database tables in application context
     with app.app_context():

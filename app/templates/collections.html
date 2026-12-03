@@ -85,6 +85,7 @@
               <div class="d-flex gap-1">
                 {% if col.status == 'scheduled' and current_user.role in ['admin', 'staff'] %}
                   <form method="POST" action="{{ url_for('views.start_collection', record_id=col.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-sm btn-surface text-warning py-1" title="Mark In Progress">
                       <i class="bi bi-play-fill"></i> Start
                     </button>
@@ -107,6 +108,7 @@
                       <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                     </div>
                     <form method="POST" action="{{ url_for('views.complete_collection', record_id=col.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <div class="modal-body p-4">
                         <div class="mb-3">
                           <label class="form-label-custom">Waste Weight Collected (kg) *</label>
@@ -151,6 +153,7 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" action="{{ url_for('views.create_collection') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           
           <div class="mb-3">

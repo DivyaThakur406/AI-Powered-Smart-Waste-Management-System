@@ -120,6 +120,7 @@
                   <div class="d-flex gap-1">
                     {% if task.status == 'scheduled' %}
                       <form method="POST" action="{{ url_for('views.start_collection', record_id=task.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-sm btn-surface text-warning" title="Start Driving Route">
                           <i class="bi bi-play-fill"></i> Start
                         </button>
@@ -139,6 +140,7 @@
                           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                         </div>
                         <form method="POST" action="{{ url_for('views.complete_collection', record_id=task.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                           <div class="modal-body p-4">
                             <p class="small text-muted mb-3">Complete pickup for <strong>{{ task.bin.bin_code }}</strong> ({{ task.bin.name }}). This will log the waste weight and reset the bin's fill level to 0%.</p>
                             
@@ -203,12 +205,14 @@
             <div class="d-flex gap-2">
               {% if alert.status == 'open' %}
                 <form method="POST" action="{{ url_for('views.acknowledge_alert', alert_id=alert.id) }}" class="flex-grow-1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit" class="btn btn-sm btn-surface w-100 py-1" style="font-size: 0.78rem;">
                     <i class="bi bi-eye"></i> Ack
                   </button>
                 </form>
               {% endif %}
               <form method="POST" action="{{ url_for('views.resolve_alert', alert_id=alert.id) }}" class="flex-grow-1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-emerald w-100 py-1" style="font-size: 0.78rem;">
                   <i class="bi bi-check"></i> Resolve
                 </button>

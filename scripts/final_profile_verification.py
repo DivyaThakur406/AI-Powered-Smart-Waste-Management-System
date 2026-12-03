@@ -24,13 +24,14 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from app import create_app
 from app.models import db, User, Bin, CollectionRecord, Alert, ClassificationLog, Report, Zone
+from scripts.test_helpers import create_csrf_client
 
 DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "ecosmart.db"))
 
 
 def run_final_verification():
     app = create_app()
-    client = app.test_client()
+    client = create_csrf_client(app)
 
     print("=" * 75)
     print(" ECO-SMART FINAL PROFILE MANAGEMENT VERIFICATION REPORT")

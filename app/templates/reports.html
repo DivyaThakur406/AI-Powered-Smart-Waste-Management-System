@@ -96,6 +96,7 @@
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                       </div>
                       <form method="POST" action="{{ url_for('views.update_report_status', report_id=rep.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="modal-body p-4">
                           <div class="mb-3">
                             <label class="form-label-custom">Investigation Status *</label>
@@ -146,6 +147,7 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" action="{{ url_for('views.create_report') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           <div class="row g-3 mb-3">
             <div class="col-md-6">

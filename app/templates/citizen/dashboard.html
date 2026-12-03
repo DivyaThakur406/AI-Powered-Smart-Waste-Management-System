@@ -34,6 +34,7 @@
       </div>
 
       <form method="POST" action="{{ url_for('views.waste_classifier') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="upload-dropzone mb-3">
           <input type="file" name="image" id="wasteImageInput" accept="image/*" class="d-none" required>
           <div class="dropzone-icon">

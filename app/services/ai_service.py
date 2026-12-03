@@ -226,9 +226,12 @@ class AIService:
         upload_folder.mkdir(parents=True, exist_ok=True)
         save_path = upload_folder / saved_filename
 
-        # Save and validate image integrity with Pillow
+        # Save and validate image integrity with Pillow (protect against decompression bombs & spoofed files)
+        Image.MAX_IMAGE_PIXELS = 25_000_000
         file_storage.save(str(save_path))
         try:
+            with Image.open(str(save_path)) as verify_img:
+                verify_img.verify()
             with Image.open(str(save_path)) as pil_img:
                 img = pil_img.convert("RGB")
                 img_resized = img.resize((224, 224), Image.Resampling.BILINEAR)

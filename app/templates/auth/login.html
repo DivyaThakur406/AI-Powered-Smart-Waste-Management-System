@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Sign In | ECO-SMART System</title>
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -67,6 +68,7 @@
 
     <!-- Login Form -->
     <form method="POST" action="{{ url_for('auth.login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="mb-3">
         <label class="form-label-custom" for="username">Username or Email</label>
         <div class="input-group">

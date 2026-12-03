@@ -11,6 +11,7 @@ sys.path.insert(0, str(BASE_DIR))
 
 from app import create_app
 from app.models import db, User, Bin, Zone, Alert, CollectionRecord
+from scripts.test_helpers import create_csrf_client
 
 
 def test_auth_and_rbac():
@@ -19,7 +20,7 @@ def test_auth_and_rbac():
     print("=" * 75)
 
     app = create_app("development")
-    client = app.test_client()
+    client = create_csrf_client(app)
 
     with app.app_context():
         admin = User.query.filter_by(username="admin").first()

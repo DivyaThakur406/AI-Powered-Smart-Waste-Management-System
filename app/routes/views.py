@@ -2,7 +2,9 @@ import csv
 import io
 from pathlib import Path
 from datetime import datetime, timedelta
+from PIL import Image
 from sqlalchemy import case, or_
+from sqlalchemy.orm import joinedload
 from flask import (
     Blueprint,
     render_template,
@@ -241,6 +243,8 @@ def empty_bin(bin_id):
     smart_bin.last_reading_at = datetime.utcnow()
 
     # Record completed collection log
+    raw_weight = request.form.get("weight_kg", type=float)
+    safe_weight = max(0.0, min(5000.0, raw_weight)) if raw_weight is not None else 32.5
     pickup = CollectionRecord(
         bin_id=smart_bin.id,
         staff_id=current_user.id if current_user.is_staff else None,
@@ -249,7 +253,7 @@ def empty_bin(bin_id):
         status="completed",
         fill_level_before=fill_before,
         fill_level_after=0.0,
-        waste_weight_kg=float(request.form.get("weight_kg", 32.5)),
+        waste_weight_kg=safe_weight,
         route_notes="Emptied by sanitation staff via smart receptacle console.",
     )
     db.session.add(pickup)
@@ -761,7 +765,7 @@ def create_report():
             flash("Please provide an incident description.", "warning")
             return redirect(url_for("views.reports"))
 
-        # Optional photo upload with strict extension validation
+        # Optional photo upload with strict extension and Pillow integrity validation
         saved_filename = None
         file = request.files.get("photo")
         if file and file.filename != "":
@@ -775,7 +779,17 @@ def create_report():
             upload_dir = current_app.config["REPORT_UPLOADS"]
             upload_dir.mkdir(parents=True, exist_ok=True)
             saved_filename = f"rep_{int(datetime.utcnow().timestamp())}_{fname}"
-            file.save(str(upload_dir / saved_filename))
+            save_target = upload_dir / saved_filename
+            file.save(str(save_target))
+            try:
+                Image.MAX_IMAGE_PIXELS = 25_000_000
+                with Image.open(str(save_target)) as img_check:
+                    img_check.verify()
+            except Exception:
+                if save_target.exists():
+                    save_target.unlink()
+                flash("Uploaded attachment is not a valid image file.", "danger")
+                return redirect(url_for("views.reports"))
 
         new_rep = Report(
             user_id=current_user.id,

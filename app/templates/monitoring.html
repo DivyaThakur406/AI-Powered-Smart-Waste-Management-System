@@ -13,6 +13,7 @@
   <div class="d-flex gap-2">
     {% if current_user.is_admin %}
     <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="btn btn-surface" title="Inject simulated telemetry readings">
         <i class="bi bi-broadcast text-emerald-400"></i> Simulate Sensor Signals
       </button>

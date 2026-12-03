@@ -1,5 +1,6 @@
 import random
 from datetime import datetime
+from sqlalchemy.orm import joinedload
 from app.models import db, Bin, Zone, FillReading, Alert
 
 
@@ -8,7 +9,7 @@ class BinService:
 
     @staticmethod
     def get_all_bins(zone_id=None, waste_type=None, status=None, search=None):
-        query = Bin.query
+        query = Bin.query.options(joinedload(Bin.zone))
         if zone_id:
             query = query.filter_by(zone_id=zone_id)
         if waste_type:
@@ -29,23 +30,46 @@ class BinService:
 
     @staticmethod
     def create_bin(data):
-        """Register a new smart bin in a zone."""
+        """Register a new smart bin in a zone with domain bounds validation."""
         bin_code = data.get("bin_code", "").strip().upper()
         if not bin_code:
             raise ValueError("Bin code is required.")
         if Bin.query.filter_by(bin_code=bin_code).first():
             raise ValueError(f"Bin code '{bin_code}' is already registered.")
 
+        name = data.get("name", "").strip()
+        if not name:
+            raise ValueError("Bin display name is required.")
+
+        zone_id = int(data["zone_id"])
+        if not db.session.get(Zone, zone_id):
+            raise ValueError("Selected municipal zone does not exist.")
+
+        waste_type = str(data.get("waste_type", "general")).lower().strip()
+        if waste_type not in {"organic", "recyclable", "hazardous", "general"}:
+            raise ValueError(f"Invalid waste stream type: '{waste_type}'.")
+
+        capacity = float(data.get("capacity_liters", 120.0))
+        if capacity <= 0 or capacity > 10000:
+            raise ValueError("Capacity must be between 1 and 10,000 liters.")
+
+        fill_level = max(0.0, min(100.0, float(data.get("current_fill_level", 0.0))))
+        battery_level = max(0.0, min(100.0, float(data.get("battery_level", 100.0))))
+        latitude = float(data["latitude"])
+        longitude = float(data["longitude"])
+        if not (-90.0 <= latitude <= 90.0) or not (-180.0 <= longitude <= 180.0):
+            raise ValueError("GPS coordinates out of valid geographic bounds.")
+
         new_bin = Bin(
             bin_code=bin_code,
-            zone_id=int(data["zone_id"]),
-            name=data.get("name", "").strip(),
-            waste_type=data.get("waste_type", "general"),
-            capacity_liters=float(data.get("capacity_liters", 120.0)),
-            current_fill_level=float(data.get("current_fill_level", 0.0)),
-            battery_level=float(data.get("battery_level", 100.0)),
-            latitude=float(data["latitude"]),
-            longitude=float(data["longitude"]),
+            zone_id=zone_id,
+            name=name,
+            waste_type=waste_type,
+            capacity_liters=capacity,
+            current_fill_level=fill_level,
+            battery_level=battery_level,
+            latitude=latitude,
+            longitude=longitude,
             address=data.get("address", "").strip(),
             status=data.get("status", "active"),
             last_reading_at=datetime.utcnow(),

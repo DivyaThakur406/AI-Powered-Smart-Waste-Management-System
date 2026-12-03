@@ -56,6 +56,7 @@ from app.services.ai_service import AIService
 from app.services.bin_service import BinService
 from app.services.stats_service import StatsService
 from config import config_by_name, resolve_database_uri
+from scripts.test_helpers import create_csrf_client
 
 
 def make_test_image(color=(34, 139, 34)):
@@ -90,7 +91,7 @@ def run_master_test_suite():
     # -------------------------------------------------------------------------
     print("\n[TEST 02/22] Testing Database Initialization & Schema Integrity...")
     app = app_dev
-    client = app.test_client()
+    client = create_csrf_client(app)
     with app.app_context():
         # Verify foreign keys and table counts
         zone_cnt = Zone.query.count()
@@ -483,14 +484,24 @@ def run_master_test_suite():
     fake_txt = io.BytesIO(b"This is not a valid picture.")
     res_txt = client.post("/reports/new", data={"report_type": "damage", "description": "Broken lid", "photo": (fake_txt, "malicious.txt")}, content_type="multipart/form-data", follow_redirects=True)
     assert b"Invalid image format" in res_txt.data
+
+    # Spoofed extension (.jpg containing plain text)
+    spoof_jpg = io.BytesIO(b"<?php echo 'hacked'; ?>")
+    res_spoof = client.post("/reports/new", data={"report_type": "damage", "description": "Spoofed payload", "photo": (spoof_jpg, "exploit.jpg")}, content_type="multipart/form-data", follow_redirects=True)
+    assert b"not a valid image file" in res_spoof.data
+
+    # Out-of-bounds bin coordinates
+    res_bad_bin = client.post("/bins/new", data={"bin_code": "BIN-BAD-LOC", "zone_id": 1, "name": "Invalid Coords", "waste_type": "organic", "capacity_liters": 120, "latitude": 199.0, "longitude": 77.5}, follow_redirects=True)
+    assert b"out of valid geographic bounds" in res_bad_bin.data
+
     results["19_invalid_inputs"] = "PASSED"
-    print("  --> Passed: Missing files, invalid image formats, and malformed inputs rejected safely.")
+    print("  --> Passed: Missing files, spoofed JPGs, invalid formats, and out-of-bounds GPS rejected safely.")
 
     # -------------------------------------------------------------------------
     # TEST 20: Unauthorized Access & Security Boundaries
     # -------------------------------------------------------------------------
     print("\n[TEST 20/22] Testing Unauthorized Access & Unauthenticated Rejection...")
-    client_anon = app.test_client()
+    client_anon = create_csrf_client(app)
     res_unauth_page = client_anon.get("/admin/dashboard")
     assert res_unauth_page.status_code == 302
     assert "/login" in res_unauth_page.location
@@ -510,8 +521,17 @@ def run_master_test_suite():
     assert res_prod_quick.status_code == 302
     assert "/login" in res_prod_quick.location
 
+    # Verify CSRF enforcement rejects POST missing csrf_token with 400
+    res_csrf_reject = prod_client.post("/login", data={"username": "admin", "password": "wrong"})
+    assert res_csrf_reject.status_code == 400
+
+    # Verify styled 404 page
+    res_404 = prod_client.get("/this-route-does-not-exist-404")
+    assert res_404.status_code == 404
+    assert b"Page Not Found" in res_404.data
+
     results["20_unauthorized_access"] = "PASSED"
-    print("  --> Passed: Anonymous pages redirected, APIs return 401, and Production mode blocks demo shortcuts.")
+    print("  --> Passed: Anonymous pages redirected, APIs return 401, CSRF rejects missing tokens (400), and Production blocks demo shortcuts.")
 
     # -------------------------------------------------------------------------
     # TEST 21: Responsive Frontend Behavior & Template Renders

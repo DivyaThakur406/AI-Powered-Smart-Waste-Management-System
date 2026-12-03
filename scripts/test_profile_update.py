@@ -19,10 +19,11 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from app import create_app
 from app.models import db, User, Bin, CollectionRecord, Alert, ClassificationLog
+from scripts.test_helpers import create_csrf_client
 
 def run_tests():
     app = create_app()
-    client = app.test_client()
+    client = create_csrf_client(app)
 
     with app.app_context():
         print("=" * 70)

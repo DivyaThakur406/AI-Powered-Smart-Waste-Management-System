@@ -86,4 +86,34 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }, 5000);
   });
+
+  // 4. Global CSRF protection injection for dynamically generated forms
+  const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
+  if (csrfToken) {
+    document.addEventListener("submit", (e) => {
+      const form = e.target;
+      if (form && form.method && form.method.toUpperCase() === "POST") {
+        if (!form.querySelector('input[name="csrf_token"]')) {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = "csrf_token";
+          input.value = csrfToken;
+          form.appendChild(input);
+        }
+      }
+    });
+  }
+
+  // 5. Loading feedback on AI Classifier submission
+  const classifierForm = document.querySelector("#classifierForm");
+  const classifyBtn = document.querySelector("#classifyBtn");
+  if (classifierForm && classifyBtn) {
+    classifierForm.addEventListener("submit", () => {
+      if (fileInput && fileInput.files && fileInput.files.length > 0) {
+        classifyBtn.disabled = true;
+        classifyBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Running Neural Analysis...';
+      }
+    });
+  }
 });

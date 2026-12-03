@@ -25,11 +25,12 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from app import create_app
 from app.models import db, Alert, Bin, Zone, User
 from app.services.bin_service import BinService
+from scripts.test_helpers import create_csrf_client
 
 
 def run_alerts_verification():
     app = create_app()
-    client = app.test_client()
+    client = create_csrf_client(app)
 
     print("=" * 75)
     print(" ECO-SMART OPERATIONAL ALERTS DASHBOARD VERIFICATION")
