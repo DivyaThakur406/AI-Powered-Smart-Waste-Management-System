@@ -11,11 +11,17 @@
     <p class="text-muted small mb-0">Interactive municipal GIS map showing real-time fill capacities, battery voltage, and critical alert hotspots.</p>
   </div>
   <div class="d-flex gap-2">
+    {% if current_user.is_admin %}
     <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
-      <button type="submit" class="btn btn-surface">
-        <i class="bi bi-arrow-clockwise text-emerald-400"></i> Refresh Sensor Signals
+      <button type="submit" class="btn btn-surface" title="Inject simulated telemetry readings">
+        <i class="bi bi-broadcast text-emerald-400"></i> Simulate Sensor Signals
       </button>
     </form>
+    {% else %}
+    <button type="button" class="btn btn-surface" onclick="window.location.reload();">
+      <i class="bi bi-arrow-clockwise text-emerald-400"></i> Refresh Map Telemetry
+    </button>
+    {% endif %}
     <a href="{{ url_for('views.alerts') }}" class="btn btn-emerald">
       <i class="bi bi-bell"></i> Active Alerts ({{ critical_bins|length }})
     </a>

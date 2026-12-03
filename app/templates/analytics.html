@@ -159,15 +159,15 @@
 {% block extra_js %}
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  // Chart 1: Weight Volume Over Time
+  // Chart 1: Weight Volume Over Time (Real Database Records)
   const weightCtx = document.getElementById("weightAnalyticsChart").getContext("2d");
   new Chart(weightCtx, {
     type: "bar",
     data: {
-      labels: ["Week 1", "Week 2", "Week 3", "Week 4 (Current)"],
+      labels: {{ weekly_yield_labels | tojson }},
       datasets: [{
         label: "Waste Collected (kg)",
-        data: [142.5, 188.0, 215.3, {{ total_weight }}],
+        data: {{ weekly_yield_data | tojson }},
         backgroundColor: "rgba(16, 185, 129, 0.75)",
         borderRadius: 6
       }]

@@ -1,5 +1,5 @@
 from urllib.parse import urlparse
-from flask import Blueprint, render_template, redirect, url_for, flash, request
+from flask import Blueprint, render_template, redirect, url_for, flash, request, current_app
 from flask_login import login_user, logout_user, login_required, current_user
 from app.models import db, User, Zone
 
@@ -91,9 +91,12 @@ def login():
         flash("No administrator account found. Please initialize the master administrator.", "info")
         return redirect(url_for("auth.initial_admin_setup"))
 
-    # Quick demo evaluation shortcut via query parameter
+    # Quick demo evaluation shortcut via query parameter (Development / Testing only)
     quick_role = request.args.get("quick")
     if quick_role in ["admin", "staff", "citizen"]:
+        if not current_app.config.get("DEBUG") and not current_app.config.get("TESTING"):
+            flash("Quick role sign-in is disabled in production. Please enter your credentials.", "warning")
+            return redirect(url_for("auth.login"))
         username_map = {
             "admin": "admin",
             "staff": "staff_john",
@@ -206,7 +209,11 @@ def register():
 
 @auth_bp.route("/switch-role/<role>")
 def switch_role(role):
-    """Fast demonstration switcher between Admin, Staff, and Citizen accounts."""
+    """Fast demonstration switcher between Admin, Staff, and Citizen accounts (Development / Demo only)."""
+    from flask import current_app, abort
+    if not current_app.config.get("DEBUG") and not current_app.config.get("TESTING"):
+        abort(403)
+
     username_map = {
         "admin": "admin",
         "staff": "staff_john",

@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -26,7 +27,8 @@ from app.models import (
 
 def seed_database():
     """Populate SQLite database with realistic demonstration data."""
-    app = create_app("development")
+    env = os.getenv("FLASK_ENV", "development")
+    app = create_app(env)
     
     with app.app_context():
         print("\n" + "=" * 65)

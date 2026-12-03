@@ -26,7 +26,8 @@ def setup_admin():
     parser.add_argument("--force", action="store_true", help="Allow adding another admin if one already exists")
 
     args = parser.parse_args()
-    app = create_app("development")
+    env = os.getenv("FLASK_ENV", "development")
+    app = create_app(env)
 
     with app.app_context():
         print("\n" + "=" * 65)

@@ -56,7 +56,7 @@
             <td>
               <p class="mb-1 text-white fw-semibold small">{{ rep.description }}</p>
               {% if rep.image_filename %}
-                <a href="{{ url_for('static', filename='uploads/reports/' + rep.image_filename) }}" target="_blank" class="small text-emerald-400 text-decoration-none">
+                <a href="{{ url_for('views.uploaded_file', category='reports', filename=rep.image_filename) }}" target="_blank" class="small text-emerald-400 text-decoration-none">
                   <i class="bi bi-image"></i> View Attached Photo
                 </a>
               {% endif %}

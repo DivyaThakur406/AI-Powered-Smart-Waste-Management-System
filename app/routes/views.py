@@ -1,5 +1,6 @@
 import csv
 import io
+from pathlib import Path
 from datetime import datetime, timedelta
 from sqlalchemy import case, or_
 from flask import (
@@ -11,6 +12,7 @@ from flask import (
     flash,
     jsonify,
     Response,
+    send_from_directory,
     current_app,
 )
 from flask_login import login_required, current_user
@@ -112,15 +114,22 @@ def waste_classifier():
             try:
                 result = AIService.classify_image(file, user_id=current_user.id, notes=notes)
                 flash(f"Classified as {result['display_name']} ({result['confidence']}%)!", "success")
+            except (ValueError, RuntimeError) as exc:
+                flash(f"{exc}", "danger")
             except Exception as exc:
-                flash(f"Classification failed: {exc}", "danger")
+                flash(f"Classification error: {exc}", "danger")
         else:
             flash("Please choose an image file to classify.", "warning")
 
-    # Recent scans for current user
-    recent_scans = ClassificationLog.query.order_by(
-        ClassificationLog.created_at.desc()
-    ).limit(8).all()
+    # Recent scans (citizens see their personal scan logs, staff/admin see municipal history)
+    if current_user.is_citizen:
+        recent_scans = ClassificationLog.query.filter_by(user_id=current_user.id).order_by(
+            ClassificationLog.created_at.desc()
+        ).limit(8).all()
+    else:
+        recent_scans = ClassificationLog.query.order_by(
+            ClassificationLog.created_at.desc()
+        ).limit(8).all()
 
     return render_template(
         "scanner.html",
@@ -141,8 +150,10 @@ def api_classify():
     try:
         res = AIService.classify_image(file, user_id=current_user.id, notes=notes)
         return jsonify({"success": True, "data": res}), 200
-    except Exception as e:
+    except (ValueError, RuntimeError) as e:
         return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 # -----------------------------------------------------------------------------
@@ -323,8 +334,9 @@ def live_monitoring():
 @login_required
 def alerts():
     """Urban Intelligence Command Center: Operational Alerts & Incident Telemetry."""
-    # Ensure realistic operational alerts exist in development
-    BinService.ensure_realistic_alerts_seeded()
+    # Seed baseline demo alerts only in debug mode if database alerts table is empty
+    if current_app.debug and Alert.query.count() == 0:
+        BinService.ensure_realistic_alerts_seeded()
 
     status_filter = request.args.get("status", "all")
     severity_filter = request.args.get("severity", "")
@@ -360,6 +372,9 @@ def alerts():
     avg_fill = round(db.session.query(db.func.avg(Bin.current_fill_level)).scalar() or 0.0, 1)
     avg_battery = round(db.session.query(db.func.avg(Bin.battery_level)).scalar() or 0.0, 1)
 
+    online_bins = Bin.query.filter(Bin.status != "offline").count()
+    online_rate = round((online_bins / total_bins * 100), 1) if total_bins > 0 else 100.0
+
     fleet_health = {
         "total_bins": total_bins,
         "normal_bins": normal_bins,
@@ -370,7 +385,7 @@ def alerts():
         "overflow_pct": round((overflow_bins / total_bins * 100), 1) if total_bins > 0 else 0.0,
         "avg_fill": avg_fill,
         "avg_battery": avg_battery,
-        "online_rate": 99.4,
+        "online_rate": online_rate,
     }
 
     # Chart Data 1: Type Distribution
@@ -639,6 +654,26 @@ def analytics():
             "alerts": len(z.alerts),
         })
 
+    # Real 4-week collection payload trend from CollectionRecord
+    now = datetime.utcnow()
+    weekly_yield_labels = []
+    weekly_yield_data = []
+    for w in range(3, -1, -1):
+        end_dt = now - timedelta(days=w * 7)
+        start_dt = end_dt - timedelta(days=7)
+        label = "Current Week" if w == 0 else f"Week -{w}"
+        weekly_yield_labels.append(label)
+        week_weight = (
+            db.session.query(db.func.sum(CollectionRecord.waste_weight_kg))
+            .filter(
+                CollectionRecord.status == "completed",
+                CollectionRecord.collected_at >= start_dt,
+                CollectionRecord.collected_at < end_dt,
+            )
+            .scalar() or 0.0
+        )
+        weekly_yield_data.append(round(float(week_weight), 1))
+
     return render_template(
         "analytics.html",
         total_bins=total_bins,
@@ -647,6 +682,8 @@ def analytics():
         total_classifications=total_classifications,
         resolved_alerts=resolved_alerts_count,
         zone_stats=zone_stats,
+        weekly_yield_labels=weekly_yield_labels,
+        weekly_yield_data=weekly_yield_data,
         page_title="Analytics"
     )
 
@@ -724,11 +761,17 @@ def create_report():
             flash("Please provide an incident description.", "warning")
             return redirect(url_for("views.reports"))
 
-        # Optional photo upload
+        # Optional photo upload with strict extension validation
         saved_filename = None
         file = request.files.get("photo")
         if file and file.filename != "":
             fname = secure_filename(file.filename)
+            ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+            allowed_exts = current_app.config.get("ALLOWED_IMAGE_EXTENSIONS", {"png", "jpg", "jpeg", "webp"})
+            if ext not in allowed_exts:
+                flash(f"Invalid image format (.{ext}). Supported formats: {', '.join(sorted(allowed_exts)).upper()}.", "warning")
+                return redirect(url_for("views.reports"))
+
             upload_dir = current_app.config["REPORT_UPLOADS"]
             upload_dir.mkdir(parents=True, exist_ok=True)
             saved_filename = f"rep_{int(datetime.utcnow().timestamp())}_{fname}"
@@ -797,18 +840,49 @@ def user_management():
 @views_bp.route("/users/new", methods=["POST"])
 @admin_required
 def create_user():
-    """Admin registers a new user or staff member."""
+    """Admin registers a new user or staff member with validation."""
     try:
         username = request.form.get("username", "").strip()
         email = request.form.get("email", "").strip().lower()
         full_name = request.form.get("full_name", "").strip()
-        role = request.form.get("role", "citizen")
-        phone = request.form.get("phone", "")
+        role = request.form.get("role", "citizen").strip().lower()
+        phone = request.form.get("phone", "").strip()
         zone_id = request.form.get("zone_id")
         password = request.form.get("password", "EcoSmart@2026")
 
+        if role not in ["admin", "staff", "citizen"]:
+            role = "citizen"
+
+        # Validate username
+        valid_u, err_u = User.validate_username(username)
+        if not valid_u:
+            flash(err_u, "danger")
+            return redirect(url_for("views.user_management"))
+
         if User.query.filter_by(username=username).first():
-            flash("Username already exists.", "danger")
+            flash(f"Username '{username}' already exists. Please choose a different handle.", "danger")
+            return redirect(url_for("views.user_management"))
+
+        # Validate email
+        valid_e, err_e = User.validate_email(email)
+        if not valid_e:
+            flash(err_e, "danger")
+            return redirect(url_for("views.user_management"))
+
+        if User.query.filter_by(email=email).first():
+            flash(f"Email '{email}' is already registered to another account.", "danger")
+            return redirect(url_for("views.user_management"))
+
+        # Validate phone
+        valid_ph, err_ph = User.validate_phone(phone)
+        if not valid_ph:
+            flash(err_ph, "danger")
+            return redirect(url_for("views.user_management"))
+
+        # Validate password
+        valid_p, err_p = User.validate_password(password)
+        if not valid_p:
+            flash(err_p, "danger")
             return redirect(url_for("views.user_management"))
 
         new_u = User(
@@ -816,7 +890,7 @@ def create_user():
             email=email,
             full_name=full_name or username,
             role=role,
-            phone=phone,
+            phone=phone or None,
             zone_id=int(zone_id) if zone_id else None,
             is_active=True,
         )
@@ -825,6 +899,7 @@ def create_user():
         db.session.commit()
         flash(f"User account created for {new_u.full_name} ({new_u.role.capitalize()})!", "success")
     except Exception as exc:
+        db.session.rollback()
         flash(f"Error creating user: {exc}", "danger")
 
     return redirect(url_for("views.user_management"))
@@ -956,11 +1031,46 @@ def settings():
                 flash("Current password is incorrect.", "danger")
             elif new_pass != conf_pass:
                 flash("New passwords do not match.", "warning")
-            elif len(new_pass) < 6:
-                flash("New password must be at least 6 characters.", "warning")
             else:
-                current_user.set_password(new_pass)
-                db.session.commit()
-                flash("Password changed successfully!", "success")
+                valid_p, err_p = User.validate_password(new_pass)
+                if not valid_p:
+                    flash(err_p, "warning")
+                else:
+                    current_user.set_password(new_pass)
+                    db.session.commit()
+                    flash("Password changed successfully!", "success")
 
-    return render_template("settings.html", page_title="Settings")
+    db_uri = current_app.config.get("SQLALCHEMY_DATABASE_URI", "")
+    db_engine = "PostgreSQL (Production)" if "postgres" in db_uri else "SQLite (ACID Compliant)"
+    ai_info = AIService.get_runtime_info()
+
+    return render_template(
+        "settings.html",
+        page_title="Settings",
+        db_engine=db_engine,
+        ai_info=ai_info,
+        near_full_threshold=int(current_app.config.get("ALERT_NEAR_FULL_THRESHOLD", 70)),
+        overflow_threshold=int(current_app.config.get("ALERT_OVERFLOW_THRESHOLD", 85)),
+        battery_threshold=int(current_app.config.get("ALERT_BATTERY_LOW_THRESHOLD", 20)),
+        confidence_threshold=round(float(current_app.config.get("AI_CONFIDENCE_THRESHOLD", 0.60)) * 100, 1),
+    )
+
+
+# -----------------------------------------------------------------------------
+# 13. FILE SERVING FOR UPLOADS (PERSISTENT VOLUMES / LOCAL STORAGE)
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/uploads/<category>/<filename>")
+def uploaded_file(category, filename):
+    """Serve uploaded user content from persistent volume or default uploads directory."""
+    try:
+        clean_category = secure_filename(category)
+        clean_filename = secure_filename(filename)
+        base_upload = Path(current_app.config.get("UPLOAD_FOLDER"))
+        target_dir = base_upload / clean_category
+        if not target_dir.exists():
+            target_dir = Path(__file__).resolve().parent.parent / "static" / "uploads" / clean_category
+        return send_from_directory(str(target_dir), clean_filename)
+    except Exception as exc:
+        current_app.logger.error(f"Error serving upload {category}/{filename}: {exc}")
+        return "File not found", 404

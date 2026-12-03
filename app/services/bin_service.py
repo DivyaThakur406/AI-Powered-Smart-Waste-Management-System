@@ -67,8 +67,9 @@ class BinService:
         return new_bin
 
     @staticmethod
-    def update_fill_telemetry(bin_id, new_fill_level, battery_level=None):
+    def update_fill_telemetry(bin_id, new_fill_level, battery_level=None, source="iot_sensor"):
         """Update bin telemetry and auto-evaluate alert thresholds."""
+        import json
         smart_bin = Bin.query.get_or_404(bin_id)
         smart_bin.current_fill_level = max(0.0, min(100.0, float(new_fill_level)))
         if battery_level is not None:
@@ -76,13 +77,14 @@ class BinService:
         smart_bin.last_reading_at = datetime.utcnow()
         smart_bin.update_status_from_fill()
 
-        # Record time-series reading
+        # Record time-series reading with verified telemetry source tag
         reading = FillReading(
             bin_id=smart_bin.id,
             fill_level=smart_bin.current_fill_level,
             distance_cm=max(5.0, 100.0 - smart_bin.current_fill_level),
             battery_level=smart_bin.battery_level,
             timestamp=datetime.utcnow(),
+            raw_payload=json.dumps({"source": source, "simulated": source == "simulated", "recorded_at": datetime.utcnow().isoformat()}),
         )
         db.session.add(reading)
 
@@ -265,6 +267,6 @@ class BinService:
             if new_level > 100.0:
                 new_level = 100.0
             new_battery = max(10.0, b.battery_level - random.uniform(0.1, 0.4))
-            BinService.update_fill_telemetry(b.id, new_level, new_battery)
+            BinService.update_fill_telemetry(b.id, new_level, new_battery, source="simulated")
             updated_count += 1
         return updated_count

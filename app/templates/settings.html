@@ -69,7 +69,7 @@
         <h5 class="eco-card-title">
           <i class="bi bi-person-gear text-emerald-400"></i> Edit Profile Information
         </h5>
-        <span class="badge bg-surface text-muted">Permanent SQLite Storage</span>
+        <span class="badge bg-surface text-muted">Persistent Database Storage</span>
       </div>
 
       <form method="POST" action="{{ url_for('views.settings') }}">
@@ -203,7 +203,7 @@
             <strong>Near Full Warning Trigger</strong>
             <p class="small text-muted mb-0">Bins reaching this capacity are automatically placed on driver dispatch queues.</p>
           </div>
-          <span class="badge badge-near-full fs-6">70% Capacity</span>
+          <span class="badge badge-near-full fs-6">{{ near_full_threshold }}% Capacity</span>
         </div>
       </div>
 
@@ -213,7 +213,7 @@
             <strong>Overflow Emergency Trigger</strong>
             <p class="small text-muted mb-0">Generates high/critical priority alert requiring prompt sanitation clearing.</p>
           </div>
-          <span class="badge badge-overflow fs-6">85% Capacity</span>
+          <span class="badge badge-overflow fs-6">{{ overflow_threshold }}% Capacity</span>
         </div>
       </div>
 
@@ -223,7 +223,7 @@
             <strong>Low Battery Warning</strong>
             <p class="small text-muted mb-0">Triggers sensor telemetry maintenance alert.</p>
           </div>
-          <span class="badge bg-secondary fs-6">20% Voltage</span>
+          <span class="badge bg-secondary fs-6">{{ battery_threshold }}% Voltage</span>
         </div>
       </div>
     </div>
@@ -234,13 +234,15 @@
         <h5 class="eco-card-title">
           <i class="bi bi-cpu text-emerald-400"></i> AI Model Runtime Status
         </h5>
-        <span class="badge badge-normal">Active Engine</span>
+        <span class="badge {% if ai_info.available %}badge-normal{% else %}badge-overflow{% endif %}">
+          {% if ai_info.available %}Active Engine{% else %}Unavailable{% endif %}
+        </span>
       </div>
 
       <ul class="list-group list-group-flush bg-transparent small">
         <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
           <span class="text-muted">Inference Architecture:</span>
-          <strong>MobileNetV2 Transfer Learning</strong>
+          <strong>{{ ai_info.engine }}</strong>
         </li>
         <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
           <span class="text-muted">Target Output Streams:</span>
@@ -248,11 +250,11 @@
         </li>
         <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
           <span class="text-muted">Confidence Acceptance Threshold:</span>
-          <strong>60.0%</strong>
+          <strong>{{ confidence_threshold }}%</strong>
         </li>
         <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
-          <span class="text-muted">Local Database:</span>
-          <strong>SQLite (ACID Compliant)</strong>
+          <span class="text-muted">Database Engine:</span>
+          <strong>{{ db_engine }}</strong>
         </li>
         <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
           <span class="text-muted">API Health Endpoint:</span>

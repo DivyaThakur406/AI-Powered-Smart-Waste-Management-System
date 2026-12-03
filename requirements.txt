@@ -5,13 +5,16 @@ Flask-Login>=0.6.3,<1.0.0
 Werkzeug>=3.0.0,<4.0.0
 python-dotenv>=1.0.0,<2.0.0
 
+# Database Drivers
+psycopg2-binary>=2.9.9
 
 # Image Processing & Utilities
 Pillow>=10.2.0
 numpy>=1.26.0
 requests>=2.31.0
 
-# Production WSGI Server (Windows compatible)
+# Production WSGI Servers
+gunicorn>=21.2.0
 waitress>=3.0.0
 
 # Optional AI / Deep Learning dependencies

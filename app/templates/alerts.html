@@ -43,7 +43,7 @@
         <span class="d-none d-sm-inline ms-1">Sync Mesh</span>
       </button>
 
-      {% if current_user.role in ['admin', 'staff'] %}
+      {% if current_user.is_admin %}
       <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
         <button type="submit" class="btn btn-urban-sim" title="Inject simulated telemetry sensor wave">
           <i class="bi bi-broadcast"></i>
@@ -76,7 +76,7 @@
           <span class="badge-trend-neutral">
             <i class="bi bi-activity"></i> All-Time Incidents
           </span>
-          <small class="text-muted" style="font-size: 0.72rem;">SQLite Verified</small>
+          <small class="text-muted" style="font-size: 0.72rem;">Database Verified</small>
         </div>
       </div>
     </a>

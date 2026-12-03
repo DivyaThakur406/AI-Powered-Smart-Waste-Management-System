@@ -148,19 +148,21 @@
       </div>
 
       <div class="topbar-actions">
-        <!-- Quick Demo Switcher -->
+        <!-- Quick Demo Switcher (Dev Mode) -->
+        {% if config.DEBUG %}
         <div class="dropdown quick-switch-dropdown d-none d-sm-block">
           <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown">
             <i class="bi bi-person-badge text-emerald-400"></i>
-            <span>Switch Role: <strong>{{ current_user.role.capitalize() if current_user.is_authenticated else 'Guest' }}</strong></span>
+            <span>Role: <strong>{{ current_user.role.capitalize() if current_user.is_authenticated else 'Guest' }}</strong></span>
           </button>
           <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end shadow">
             <li><h6 class="dropdown-header">Fast Demo Account Switcher</h6></li>
-            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_role', role='admin') }}"><span class="badge bg-success">Admin</span> Dr. Eleanor Vance</a></li>
-            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_role', role='staff') }}"><span class="badge bg-primary">Staff</span> John Reynolds (Driver)</a></li>
-            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_role', role='citizen') }}"><span class="badge bg-secondary">Citizen</span> Alice Wonder</a></li>
+            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_role', role='admin') }}"><span class="badge bg-success">Admin</span> Administrator Portal</a></li>
+            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_role', role='staff') }}"><span class="badge bg-primary">Staff</span> Sanitation Field Staff</a></li>
+            <li><a class="dropdown-item d-flex align-items-center gap-2" href="{{ url_for('auth.switch_role', role='citizen') }}"><span class="badge bg-secondary">Citizen</span> Citizen Eco Portal</a></li>
           </ul>
         </div>
+        {% endif %}
 
         <!-- Notification Bell -->
         <a href="{{ url_for('views.alerts') }}" class="topbar-icon-btn" title="System Alerts">

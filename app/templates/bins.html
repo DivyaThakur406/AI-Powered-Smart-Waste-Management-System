@@ -11,12 +11,12 @@
     <p class="text-muted small mb-0">Ultrasonic telemetry monitoring, geo-tagged receptacles, and threshold alert configuration.</p>
   </div>
   <div class="d-flex gap-2">
-    <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
-      <button type="submit" class="btn btn-surface" title="Simulate real-time sensor fluctuation">
-        <i class="bi bi-broadcast text-emerald-400"></i> Simulate Telemetry Wave
-      </button>
-    </form>
     {% if current_user.is_admin %}
+      <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
+        <button type="submit" class="btn btn-surface" title="Simulate real-time sensor fluctuation (Simulated Telemetry)">
+          <i class="bi bi-broadcast text-emerald-400"></i> Simulate Telemetry Wave
+        </button>
+      </form>
       <button type="button" class="btn btn-emerald" data-bs-toggle="modal" data-bs-target="#newBinModal">
         <i class="bi bi-plus-circle"></i> Register Smart Bin
       </button>

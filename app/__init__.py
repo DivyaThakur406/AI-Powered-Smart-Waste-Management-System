@@ -44,6 +44,7 @@ def create_app(config_name: str = None) -> Flask:
     app = Flask(__name__)
     config_obj = config_by_name.get(config_name, config_by_name["development"])
     app.config.from_object(config_obj)
+    app.config["ENV_NAME"] = config_name
 
     # Configure logging
     logging.basicConfig(
@@ -87,6 +88,23 @@ def create_app(config_name: str = None) -> Flask:
     app.register_blueprint(api_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(views_bp)
+
+    # Production Reverse Proxy Support
+    if not app.debug and not app.testing:
+        try:
+            from werkzeug.middleware.proxy_fix import ProxyFix
+            app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+        except Exception:
+            pass
+
+    # Security Headers
+    @app.after_request
+    def set_security_headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        return response
 
     # Error Handlers
     @app.errorhandler(404)

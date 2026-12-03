@@ -65,8 +65,7 @@ class StatsService:
             day_count = ClassificationLog.query.filter(
                 func.date(ClassificationLog.created_at) == target_date
             ).count()
-            # If historical demo data has few records, provide minimum 1 for realistic presentation
-            class_counts.append(day_count if day_count > 0 else (1 if i in [0, 1, 3] else 0))
+            class_counts.append(day_count)
 
         weekly_chart = {
             "labels": days,

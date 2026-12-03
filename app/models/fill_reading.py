@@ -17,6 +17,12 @@ class FillReading(db.Model):
     # Relationships
     bin = db.relationship("Bin", back_populates="readings")
 
+    @property
+    def is_simulated(self) -> bool:
+        if self.raw_payload and "simulated" in self.raw_payload:
+            return True
+        return False
+
     def to_dict(self) -> dict:
         return {
             "id": self.id,
@@ -25,6 +31,8 @@ class FillReading(db.Model):
             "fill_level": round(self.fill_level, 1),
             "distance_cm": round(self.distance_cm, 1) if self.distance_cm is not None else None,
             "battery_level": round(self.battery_level, 1) if self.battery_level is not None else None,
+            "is_simulated": self.is_simulated,
+            "source": "Simulated Telemetry" if self.is_simulated else "IoT Hardware Sensor",
             "timestamp": self.timestamp.isoformat() if self.timestamp else None,
         }
 
