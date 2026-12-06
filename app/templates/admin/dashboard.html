@@ -334,7 +334,7 @@
       <tbody>
         {% for b in stats.recent_bins %}
           <tr>
-            <td><strong>{{ b.bin_code }}</strong></td>
+            <td><strong>{{ b.bin_code }}</strong><br><span class="badge bg-surface text-muted" style="font-size: 0.62rem;">{{ b.provenance or 'USER_SUBMITTED' }}</span></td>
             <td>{{ b.name }}</td>
             <td><span class="badge bg-surface text-light">{{ b.zone.name if b.zone else 'Unassigned' }}</span></td>
             <td>

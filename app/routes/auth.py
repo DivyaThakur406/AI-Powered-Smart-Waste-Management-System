@@ -2,6 +2,7 @@ from urllib.parse import urlparse
 from flask import Blueprint, render_template, redirect, url_for, flash, request, current_app, session, make_response
 from flask_login import login_user, logout_user, login_required, current_user
 from app.models import db, User, Zone, AuditLog
+from app.utils.rate_limiter import rate_limit
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -126,6 +127,7 @@ def initial_admin_setup():
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 @auth_bp.route("/login/<portal_role>", methods=["GET", "POST"])
+@rate_limit(max_requests=25, window_seconds=60, methods=("POST",))
 def login(portal_role=None):
     """Secure authentication view with separate Admin, Citizen, and Staff login portals."""
     if portal_role and portal_role not in ("admin", "staff", "citizen"):
@@ -242,6 +244,7 @@ def login(portal_role=None):
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
+@rate_limit(max_requests=15, window_seconds=60, methods=("POST",))
 def register():
     """Citizen self-registration view with input validation."""
     if current_user.is_authenticated:

@@ -85,6 +85,13 @@ def create_app(config_name: str = None) -> Flask:
             if "address" not in cols:
                 db.session.execute(sa_text("ALTER TABLE users ADD COLUMN address VARCHAR(255)"))
                 db.session.commit()
+            for tbl in ("zones", "bins", "pickup_requests", "notifications"):
+                t_cols = {c["name"] for c in sa_inspect(db.engine).get_columns(tbl)}
+                if "provenance" not in t_cols:
+                    db.session.execute(sa_text(f"ALTER TABLE {tbl} ADD COLUMN provenance VARCHAR(20) NOT NULL DEFAULT 'USER_SUBMITTED'"))
+                    db.session.commit()
+            from app.services.seed_service import ensure_reference_data_seeded
+            ensure_reference_data_seeded(seed_demo_infra=(not app.testing and app.debug))
         except Exception:
             db.session.rollback()
 

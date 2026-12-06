@@ -13,6 +13,7 @@ class Zone(db.Model):
     city = db.Column(db.String(100), default="Smart City Metro", nullable=False)
     center_lat = db.Column(db.Float, nullable=False)
     center_lng = db.Column(db.Float, nullable=False)
+    provenance = db.Column(db.String(20), nullable=False, default="USER_SUBMITTED")
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 

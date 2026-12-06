@@ -15,6 +15,7 @@ from app.models.report import Report
 from app.models.pickup_request import PickupRequest
 from app.models.notification import Notification
 from app.models.audit_log import AuditLog
+from app.models.waste_category import WasteCategory
 
 __all__ = [
     "db",
@@ -29,4 +30,5 @@ __all__ = [
     "PickupRequest",
     "Notification",
     "AuditLog",
+    "WasteCategory",
 ]

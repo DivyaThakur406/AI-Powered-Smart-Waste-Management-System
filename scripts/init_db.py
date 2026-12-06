@@ -40,9 +40,11 @@ def init_database():
     app = create_app(env)
 
     with app.app_context():
-        # 1. Create tables idempotently
+        # 1. Create tables idempotently & seed public waste categories
         db.create_all()
-        print(" [+] Schema tables verified/created successfully.")
+        from app.services.seed_service import ensure_reference_data_seeded
+        ensure_reference_data_seeded(seed_demo_infra=False)
+        print(" [+] Schema tables & public waste categories verified/created successfully.")
 
         # 2. Seed Zones if empty
         zone_count = Zone.query.count()

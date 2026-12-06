@@ -289,6 +289,13 @@ def run_role_dashboard_tests():
     assert r_stf.status_code == 302 and "/staff/dashboard" in r_stf.headers["Location"]
     print("  --> Passed: Fresh DB setup, Admin staff creation, Citizen registration, and 3-role login verified.")
 
+    # Verify waste-categories reference API returns 8 PUBLIC_SOURCE categories
+    cat_res = client.get("/api/v1/waste-categories")
+    assert cat_res.status_code == 200
+    cat_json = json.loads(cat_res.data)
+    assert cat_json["count"] == 8
+    assert all(c["provenance"] == "PUBLIC_SOURCE" for c in cat_json["categories"])
+
     print("\n" + "=" * 78)
     print(" [ALL THREE ROLE DASHBOARD & RBAC E2E TESTS PASSED!]")
     print("=" * 78 + "\n")

@@ -23,7 +23,8 @@ class PickupRequest(db.Model):
     notes = db.Column(db.Text, nullable=True)
 
     status = db.Column(db.String(25), nullable=False, default="pending", index=True)
-    # Lifecycle: 'pending' -> 'assigned' -> 'accepted' -> 'in_progress' -> 'completed' | 'cancelled'
+    provenance = db.Column(db.String(20), nullable=False, default="USER_SUBMITTED")
+    # Lifecycle: 'pending' -> 'assigned' -> 'accepted' -> 'in_progress' -> 'completed' | 'missed' | 'cancelled'
     completion_photo = db.Column(db.String(255), nullable=True)
     completion_notes = db.Column(db.Text, nullable=True)
 

@@ -13,6 +13,7 @@ class Notification(db.Model):
     category = db.Column(db.String(30), nullable=False, default="system", index=True)  # 'pickup', 'task', 'complaint', 'alert', 'system'
     link = db.Column(db.String(255), nullable=True)
     is_read = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    provenance = db.Column(db.String(20), nullable=False, default="USER_SUBMITTED")
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
 
     user = db.relationship("User", backref=db.backref("notifications", lazy="dynamic", cascade="all, delete-orphan"))

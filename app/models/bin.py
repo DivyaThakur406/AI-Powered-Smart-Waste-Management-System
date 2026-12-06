@@ -18,6 +18,7 @@ class Bin(db.Model):
     longitude = db.Column(db.Float, nullable=False)
     address = db.Column(db.String(255), nullable=True)
     status = db.Column(db.String(25), default="active", nullable=False, index=True)  # 'active', 'near_full', 'overflow', 'maintenance', 'offline'
+    provenance = db.Column(db.String(20), nullable=False, default="USER_SUBMITTED")
     last_reading_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

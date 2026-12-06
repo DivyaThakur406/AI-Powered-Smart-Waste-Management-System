@@ -4,12 +4,13 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request, current_app
 from flask_login import login_required, current_user
 from sqlalchemy import text
-from app.models import db, User, Bin, Zone, Alert, FillReading, PickupRequest, Notification, AuditLog
+from app.models import db, User, Bin, Zone, Alert, FillReading, PickupRequest, Notification, AuditLog, WasteCategory
 from app.services.bin_service import BinService
 from app.services.ai_service import AIService
 from app.services.stats_service import StatsService
 from app.services.portal_service import PickupService
 from app.utils.decorators import admin_required, staff_only_required, citizen_required
+from app.utils.rate_limiter import rate_limit
 
 api_bp = Blueprint("api", __name__, url_prefix="/api/v1")
 
@@ -205,6 +206,7 @@ def api_bin_telemetry_post(bin_id):
 
 @api_bp.route("/classify", methods=["POST"])
 @login_required
+@rate_limit(max_requests=30, window_seconds=60, methods=("POST",))
 def api_classify_waste():
     """REST endpoint for AI waste image classification."""
     file = request.files.get("image")
@@ -370,3 +372,10 @@ def api_notifications_read_all():
     Notification.query.filter_by(user_id=current_user.id, is_read=False).update({"is_read": True})
     db.session.commit()
     return jsonify({"success": True}), 200
+
+
+@api_bp.route("/waste-categories", methods=["GET"])
+def api_waste_categories():
+    """Return reference waste categories, segregation rules, and provenance labels."""
+    cats = WasteCategory.query.order_by(WasteCategory.id.asc()).all()
+    return jsonify({"count": len(cats), "categories": [c.to_dict() for c in cats]}), 200
