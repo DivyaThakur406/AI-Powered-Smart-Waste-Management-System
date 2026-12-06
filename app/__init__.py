@@ -80,8 +80,13 @@ def create_app(config_name: str = None) -> Flask:
     with app.app_context():
         try:
             db.create_all()
+            from sqlalchemy import inspect as sa_inspect, text as sa_text
+            cols = {c["name"] for c in sa_inspect(db.engine).get_columns("users")}
+            if "address" not in cols:
+                db.session.execute(sa_text("ALTER TABLE users ADD COLUMN address VARCHAR(255)"))
+                db.session.commit()
         except Exception:
-            pass
+            db.session.rollback()
 
     # Initialize authentication manager
     login_manager.init_app(app)

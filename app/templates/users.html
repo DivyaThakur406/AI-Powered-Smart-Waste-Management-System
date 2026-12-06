@@ -80,7 +80,16 @@
             </td>
             <td>
               {% if u.id != current_user.id %}
-                <div class="d-flex gap-1">
+                <div class="d-flex gap-1 flex-wrap align-items-center">
+                  <form method="POST" action="{{ url_for('views.update_user_role', user_id=u.id) }}" class="d-flex gap-1 align-items-center">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <select name="role" class="form-select form-select-sm bg-surface text-white border-secondary border-opacity-25 py-0" style="font-size: 0.75rem; width: auto;">
+                      <option value="citizen" {% if u.role == 'citizen' %}selected{% endif %}>Citizen</option>
+                      <option value="staff" {% if u.role == 'staff' %}selected{% endif %}>Staff</option>
+                      <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>Admin</option>
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-surface text-info py-1 px-2" style="font-size: 0.75rem;">Role</button>
+                  </form>
                   <form method="POST" action="{{ url_for('views.toggle_user_status', user_id=u.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-sm {% if u.is_active %}btn-surface text-warning{% else %}btn-emerald{% endif %} py-1 px-2" style="font-size: 0.78rem;">

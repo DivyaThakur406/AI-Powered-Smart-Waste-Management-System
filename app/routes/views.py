@@ -975,6 +975,31 @@ def toggle_user_status(user_id):
     return redirect(url_for("views.user_management"))
 
 
+@views_bp.route("/users/<int:user_id>/update-role", methods=["POST"])
+@admin_required
+def update_user_role(user_id):
+    """Administrator updates a user's authorized role and optional operational zone."""
+    user = User.query.get_or_404(user_id)
+    if user.id == current_user.id:
+        flash("You cannot modify your own administrative role.", "warning")
+        return redirect(url_for("views.user_management"))
+
+    new_role = (request.form.get("role") or "").strip().lower()
+    if new_role not in ("admin", "staff", "citizen"):
+        flash("Invalid role specified.", "danger")
+        return redirect(url_for("views.user_management"))
+
+    zone_id = request.form.get("zone_id")
+    old_role = user.role
+    user.role = new_role
+    if zone_id is not None and zone_id != "":
+        user.zone_id = int(zone_id)
+    db.session.commit()
+    AuditService.log(current_user, "update_user_role", "user", user.id, f"@{user.username}: {old_role} -> {new_role}")
+    flash(f"Updated @{user.username} role to {new_role.capitalize()}.", "success")
+    return redirect(url_for("views.user_management"))
+
+
 @views_bp.route("/users/<int:user_id>/delete", methods=["POST"])
 @admin_required
 def delete_user(user_id):
@@ -1007,6 +1032,7 @@ def settings():
             new_full_name = request.form.get("full_name", "").strip()
             new_email = request.form.get("email", "").strip().lower()
             new_phone = request.form.get("phone", "").strip()
+            new_address = request.form.get("address", "").strip()
 
             # 1. Validate Username
             if not new_username:
@@ -1063,6 +1089,7 @@ def settings():
                 current_user.full_name = new_full_name
                 current_user.email = new_email
                 current_user.phone = new_phone or None
+                current_user.address = new_address[:255] if new_address else None
                 current_user.updated_at = datetime.utcnow()
                 db.session.commit()
 
@@ -1211,6 +1238,26 @@ def staff_complete_pickup(pickup_id):
     except Exception as exc:
         db.session.rollback()
         flash(f"Error completing pickup: {exc}", "danger")
+    return redirect(url_for("views.staff_dashboard"))
+
+
+@views_bp.route("/staff/pickups/<int:pickup_id>/miss", methods=["POST"])
+@staff_only_required
+def staff_miss_pickup(pickup_id):
+    """Sanitation Staff reports a missed pickup or operational issue."""
+    try:
+        req = PickupService.update_staff_status(
+            current_user,
+            pickup_id,
+            "missed",
+            notes=request.form.get("missed_reason"),
+        )
+        flash(f"Pickup {req.request_code} marked as Missed / Issue Reported.", "warning")
+    except PermissionError as exc:
+        flash(str(exc), "danger")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Error reporting missed pickup: {exc}", "danger")
     return redirect(url_for("views.staff_dashboard"))
 
 

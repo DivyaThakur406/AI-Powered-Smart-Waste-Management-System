@@ -15,6 +15,7 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(256), nullable=False)
     full_name = db.Column(db.String(120), nullable=False)
     phone = db.Column(db.String(20), nullable=True)
+    address = db.Column(db.String(255), nullable=True)
     role = db.Column(db.String(20), nullable=False, default="citizen", index=True)  # 'admin', 'staff', 'citizen'
     zone_id = db.Column(db.Integer, db.ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
@@ -106,6 +107,7 @@ class User(UserMixin, db.Model):
             "email": self.email,
             "full_name": self.full_name,
             "phone": self.phone,
+            "address": self.address,
             "role": self.role,
             "zone_id": self.zone_id,
             "zone_name": self.zone.name if self.zone else None,

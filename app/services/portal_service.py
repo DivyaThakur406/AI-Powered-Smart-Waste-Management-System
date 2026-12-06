@@ -244,6 +244,25 @@ class PickupService:
                 category="task",
                 link="/admin/dashboard",
             )
+        elif new_status == "missed":
+            reason = (notes or "").strip()
+            if len(reason) < 3:
+                raise ValueError("Please provide a brief reason for reporting a missed pickup.")
+            req.status = "missed"
+            req.completion_notes = reason
+            NotificationService.notify_user(
+                req.citizen_id,
+                "Pickup Missed / Reschedule Needed",
+                f"Staff reported an issue with {req.request_code}: {reason}",
+                category="pickup",
+                link="/citizen/dashboard",
+            )
+            NotificationService.notify_admins(
+                "Missed Pickup Reported",
+                f"{staff_user.full_name} marked {req.request_code} as missed: {reason}",
+                category="task",
+                link="/admin/dashboard",
+            )
         else:
             raise ValueError("Invalid status transition.")
 
