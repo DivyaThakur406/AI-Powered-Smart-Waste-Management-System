@@ -31,7 +31,7 @@ def run_full_suite():
     print("\n[Page 1] Testing /login View...")
     res = client.get("/login")
     assert res.status_code == 200
-    assert b"Sign In to Dashboard" in res.data
+    assert b"Sign In to" in res.data
     print("  --> Passed: Login page renders with 200 OK.")
 
     # 2. Test Admin Dashboard (as Admin)

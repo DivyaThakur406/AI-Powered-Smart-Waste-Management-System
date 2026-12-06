@@ -1,9 +1,18 @@
 from urllib.parse import urlparse
-from flask import Blueprint, render_template, redirect, url_for, flash, request, current_app
+from flask import Blueprint, render_template, redirect, url_for, flash, request, current_app, session, make_response
 from flask_login import login_user, logout_user, login_required, current_user
 from app.models import db, User, Zone, AuditLog
 
 auth_bp = Blueprint("auth", __name__)
+
+
+def _clear_auth_session():
+    """Clear all authentication & role session state while preserving CSRF token continuity."""
+    csrf_token = session.get("_csrf_token")
+    logout_user()
+    session.clear()
+    if csrf_token:
+        session["_csrf_token"] = csrf_token
 
 
 def _redirect_for_role(user):
@@ -110,9 +119,6 @@ def initial_admin_setup():
 @auth_bp.route("/login/<portal_role>", methods=["GET", "POST"])
 def login(portal_role=None):
     """Secure authentication view with separate Admin, Citizen, and Staff login portals."""
-    if current_user.is_authenticated:
-        return _redirect_for_role(current_user)
-
     if portal_role and portal_role not in ("admin", "staff", "citizen"):
         portal_role = None
 
@@ -140,9 +146,20 @@ def login(portal_role=None):
         if not user:
             user = User.query.filter_by(role=quick_role, is_active=True).first()
         if user:
+            _clear_auth_session()
             login_user(user, remember=True)
+            session["user_id"] = user.id
+            session["user_role"] = user.role
             flash(f"Welcome, {user.full_name}! Signed in as {user.role.capitalize()}.", "success")
             return _redirect_for_role(user)
+
+    # If already authenticated: allow switching if visiting a different /login/<portal_role>, else redirect to own dashboard
+    if request.method == "GET" and current_user.is_authenticated:
+        if portal_role and current_user.role != portal_role:
+            _clear_auth_session()
+            flash(f"Signed out previous session. Please sign in with your {portal_role.capitalize()} credentials.", "info")
+        else:
+            return _redirect_for_role(current_user)
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -162,21 +179,27 @@ def login(portal_role=None):
                 flash("Your account has been deactivated. Please contact municipal administration.", "danger")
                 return render_template("auth/login.html", selected_portal=selected_portal or "citizen")
 
-            # If user used a role-specific login portal, enforce role match
-            if selected_portal and user.role != selected_portal:
+            # Always read actual role from database; validate against selected portal if provided
+            db_role = (user.role or "citizen").strip().lower()
+            if selected_portal and db_role != selected_portal:
                 flash(
-                    f"Access denied for {selected_portal.capitalize()} login: this account is registered as {user.role.capitalize()}. "
-                    f"Please use the {user.role.capitalize()} Login tab.",
+                    f"Access denied for {selected_portal.capitalize()} login: this account is registered as {db_role.capitalize()}. "
+                    f"Please use the {db_role.capitalize()} Login tab.",
                     "danger",
                 )
-                return render_template("auth/login.html", selected_portal=user.role)
+                return render_template("auth/login.html", selected_portal=db_role)
 
+            # Clear any stale session data from a previous login before establishing the new session
+            _clear_auth_session()
             login_user(user, remember=remember)
+            session["user_id"] = user.id
+            session["user_role"] = db_role
+
             try:
                 db.session.add(AuditLog(
                     actor_id=user.id,
                     actor_username=user.username,
-                    actor_role=user.role,
+                    actor_role=db_role,
                     action="user_login",
                     target_type="user",
                     target_id=str(user.id),
@@ -190,7 +213,7 @@ def login(portal_role=None):
             flash(f"Welcome back, {user.full_name}!", "success")
 
             next_page = request.args.get("next")
-            if next_page and is_safe_redirect_url(next_page) and _is_next_allowed_for_role(next_page, user.role):
+            if next_page and is_safe_redirect_url(next_page) and _is_next_allowed_for_role(next_page, db_role):
                 return redirect(next_page)
             return _redirect_for_role(user)
         else:
@@ -288,9 +311,12 @@ def switch_role(role):
         user = User.query.filter_by(role=role_key, is_active=True).first()
 
     if user:
+        _clear_auth_session()
         login_user(user, remember=True)
+        session["user_id"] = user.id
+        session["user_role"] = user.role
         flash(f"Switched session to {user.full_name} ({user.role.capitalize()}).", "info")
-        return redirect(url_for("views.dashboard"))
+        return _redirect_for_role(user)
 
     flash("Requested demonstration account not found in database.", "warning")
     return redirect(url_for("views.dashboard"))
@@ -299,7 +325,9 @@ def switch_role(role):
 @auth_bp.route("/logout")
 @login_required
 def logout():
-    """Secure sign out clearing Flask session."""
-    logout_user()
+    """Secure sign out clearing Flask session and remember-me cookies."""
+    _clear_auth_session()
     flash("You have been signed out safely.", "info")
-    return redirect(url_for("auth.login"))
+    resp = make_response(redirect(url_for("auth.login")))
+    resp.delete_cookie("remember_token")
+    return resp

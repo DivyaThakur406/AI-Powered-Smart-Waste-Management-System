@@ -160,7 +160,7 @@
 
       <div class="d-flex justify-content-between align-items-center mb-4">
         <div class="form-check">
-          <input class="form-check-input" type="checkbox" name="remember" id="remember" checked>
+          <input class="form-check-input" type="checkbox" name="remember" id="remember">
           <label class="form-check-label text-muted small" for="remember">Remember me</label>
         </div>
         <span class="text-muted" style="font-size: 0.72rem;" id="staffHint">
@@ -169,7 +169,7 @@
       </div>
 
       <button type="submit" id="loginSubmitBtn" class="btn btn-emerald w-100 py-2 justify-content-center">
-        <i class="bi bi-box-arrow-in-right"></i> Sign In to Dashboard
+        <i class="bi bi-box-arrow-in-right"></i> Sign In to {{ active_portal.capitalize() }} Dashboard
       </button>
     </form>
 
@@ -213,6 +213,8 @@
     document.getElementById('portalBanner').innerHTML = portalDescriptions[role] || portalDescriptions.citizen;
     document.getElementById('staffHint').textContent = role === 'staff' ? 'Staff accounts are created by Admin' : '';
     document.getElementById('registerPrompt').style.display = role === 'citizen' ? 'block' : 'none';
+    const labelMap = { citizen: 'Citizen', staff: 'Staff', admin: 'Admin' };
+    document.getElementById('loginSubmitBtn').innerHTML = '<i class="bi bi-box-arrow-in-right"></i> Sign In to ' + (labelMap[role] || 'Citizen') + ' Dashboard';
   }
 </script>
 </body>

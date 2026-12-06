@@ -83,7 +83,25 @@ def run_role_dashboard_tests():
     }, follow_redirects=False)
     assert adm_login.status_code == 302
     assert "/admin/dashboard" in adm_login.headers["Location"]
-    print("  --> Passed: Each role authenticates via its portal and redirects strictly to its own dashboard.")
+    # 1b. Sequential Session Isolation Test: Admin -> Logout -> Citizen -> Logout -> Staff
+    s1 = client.post("/login", data={"portal_role": "admin", "username": "admin", "password": "Admin@123", "remember": "on"}, follow_redirects=True)
+    assert s1.status_code == 200 and b"Municipal Waste Operations Hub" in s1.data
+    with client.session_transaction() as sess:
+        assert sess.get("user_role") == "admin"
+    client.get("/logout")
+
+    s2 = client.post("/login", data={"portal_role": "citizen", "username": "citizen_alice", "password": "Citizen@123"}, follow_redirects=True)
+    assert s2.status_code == 200 and b"Citizen Eco Dashboard" in s2.data and b"Municipal Waste Operations Hub" not in s2.data
+    with client.session_transaction() as sess:
+        assert sess.get("user_role") == "citizen"
+    client.get("/logout")
+
+    s3 = client.post("/login", data={"portal_role": "staff", "username": "staff_john", "password": "Staff@123"}, follow_redirects=True)
+    assert s3.status_code == 200 and b"Sanitation Driver" in s3.data and b"Municipal Waste Operations Hub" not in s3.data
+    with client.session_transaction() as sess:
+        assert sess.get("user_role") == "staff"
+    client.get("/logout")
+    print("  --> Passed: Each role authenticates via its portal, clears stale sessions, and opens its own dashboard.")
 
     # -------------------------------------------------------------------------
     # 2. Strict Cross-Role Isolation (HTML + APIs + Separate Navigation)
@@ -91,6 +109,7 @@ def run_role_dashboard_tests():
     print("\n[2] Testing Cross-Role Access Prevention & Separate Navigation Menus...")
 
     # Admin isolation: can access Admin, blocked from Staff & Citizen portals
+    client.post("/login", data={"portal_role": "admin", "username": "admin", "password": "Admin@123"})
     assert client.get("/admin/dashboard").status_code == 200
     assert b"Admin Command OS" in client.get("/admin/dashboard").data
     assert client.get("/staff/dashboard").status_code == 403
