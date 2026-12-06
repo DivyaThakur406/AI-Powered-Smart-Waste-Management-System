@@ -59,7 +59,7 @@ class Config:
     ALERT_BATTERY_LOW_THRESHOLD = float(os.getenv("ALERT_BATTERY_LOW_THRESHOLD", 20.0))
     
     # AI Model Parameters
-    AI_MODEL_PATH = BASE_DIR / os.getenv("AI_MODEL_PATH", "app/ml/weights/waste_classifier.keras")
+    AI_MODEL_PATH = BASE_DIR / os.getenv("AI_MODEL_PATH", "app/ml/weights/waste_classifier.onnx")
     AI_CONFIDENCE_THRESHOLD = float(os.getenv("AI_CONFIDENCE_THRESHOLD", 0.60))
     
     # Geolocation defaults

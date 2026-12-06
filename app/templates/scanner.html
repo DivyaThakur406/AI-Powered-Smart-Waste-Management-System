@@ -12,7 +12,7 @@
   </div>
   <div>
     <span class="badge bg-surface border border-secondary border-opacity-25 text-emerald-400 px-3 py-2">
-      <i class="bi bi-cpu me-1"></i> MobileNetV2 Architecture &bull; 4 Stream Output
+      <i class="bi bi-cpu me-1"></i> MobileNetV2 (ONNX) &bull; 8 Material Classes
     </span>
   </div>
 </div>
@@ -90,9 +90,19 @@
             
             <!-- Confidence meter -->
             <label class="small text-muted mb-1">Model Certainty Score</label>
-            <div class="fill-progress-track">
+            <div class="fill-progress-track mb-2">
               <div class="fill-progress-bar bar-normal" style="width: {{ result.confidence }}%; background-color: {{ result.bin_color }};"></div>
             </div>
+
+            {% if result.top_predictions %}
+            <div class="d-flex flex-wrap gap-1 mt-1">
+              {% for tp in result.top_predictions %}
+                <span class="badge bg-surface border border-secondary border-opacity-25 text-muted text-capitalize" style="font-size: 0.7rem;">
+                  {{ tp.category }}: {{ tp.confidence }}%
+                </span>
+              {% endfor %}
+            </div>
+            {% endif %}
           </div>
         </div>
 
@@ -110,8 +120,8 @@
         </div>
 
         <div class="d-flex gap-2">
-          <a href="{{ url_for('views.bins') }}?waste_type={{ result.category }}" class="btn btn-sm btn-surface flex-grow-1">
-            <i class="bi bi-geo-alt"></i> Find Nearest {{ result.category.capitalize() }} Bin
+          <a href="{{ url_for('views.bins') }}?waste_type={{ result.stream }}" class="btn btn-sm btn-surface flex-grow-1">
+            <i class="bi bi-geo-alt"></i> Find Nearest {{ result.stream.capitalize() }} Bin
           </a>
           <a href="{{ url_for('views.waste_classifier') }}" class="btn btn-sm btn-emerald">
             <i class="bi bi-arrow-repeat"></i> Scan Another
@@ -124,14 +134,18 @@
           <i class="bi bi-cpu"></i>
         </div>
         <h5 class="fw-bold mb-2">Awaiting Image Input</h5>
-        <p class="text-muted small mb-4" style="max-width: 320px;">
-          Upload a waste item to trigger transfer-learning inference. The model determines disposal bin category and actionable municipal guidelines.
+        <p class="text-muted small mb-4" style="max-width: 340px;">
+          Upload a waste item to run MobileNetV2 ONNX inference trained on TrashNet &amp; open-source waste datasets.
         </p>
         <div class="d-flex flex-wrap justify-content-center gap-2">
           <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25">Organic</span>
-          <span class="badge bg-primary bg-opacity-25 text-primary border border-primary border-opacity-25">Recyclable</span>
+          <span class="badge bg-primary bg-opacity-25 text-primary border border-primary border-opacity-25">Plastic</span>
+          <span class="badge bg-primary bg-opacity-25 text-primary border border-primary border-opacity-25">Paper</span>
+          <span class="badge bg-primary bg-opacity-25 text-primary border border-primary border-opacity-25">Cardboard</span>
+          <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25">Glass</span>
+          <span class="badge bg-primary bg-opacity-25 text-primary border border-primary border-opacity-25">Metal</span>
           <span class="badge bg-danger bg-opacity-25 text-danger border border-danger border-opacity-25">Hazardous</span>
-          <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25">General</span>
+          <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25">General Trash</span>
         </div>
       </div>
     {% endif %}
@@ -169,7 +183,7 @@
               </div>
             </td>
             <td>
-              <span class="badge {% if scan.predicted_category == 'organic' %}bg-success{% elif scan.predicted_category == 'recyclable' %}bg-primary{% elif scan.predicted_category == 'hazardous' %}bg-danger{% else %}bg-secondary{% endif %} text-capitalize">
+              <span class="badge {% if scan.predicted_category == 'organic' %}bg-success{% elif scan.predicted_category in ['recyclable', 'plastic', 'paper', 'cardboard', 'glass', 'metal'] %}bg-primary{% elif scan.predicted_category == 'hazardous' %}bg-danger{% else %}bg-secondary{% endif %} text-capitalize">
                 {{ scan.predicted_category }}
               </span>
             </td>

@@ -34,12 +34,13 @@ ENV/
 .env
 .env.local
 
-# Databases
+# Databases & Downloaded Datasets
 *.sqlite
 *.sqlite3
 *.db
 instance/
 data/*.db
+data/datasets/
 
 # Uploads & User Media (keep directory structure with .gitkeep)
 app/static/uploads/classifications/*
@@ -47,10 +48,13 @@ app/static/uploads/classifications/*
 app/static/uploads/reports/*
 !app/static/uploads/reports/.gitkeep
 
-# ML Models & checkpoints
+# ML Models & checkpoints (keep production ONNX model & metrics tracked)
 app/ml/weights/*.h5
 app/ml/weights/*.keras
+app/ml/weights/*.pt
 !app/ml/weights/.gitkeep
+!app/ml/weights/waste_classifier.onnx
+!app/ml/weights/model_metrics.json
 
 # IDE & Editor files
 .vscode/

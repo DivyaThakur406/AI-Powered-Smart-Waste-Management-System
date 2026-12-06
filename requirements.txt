@@ -8,9 +8,10 @@ python-dotenv>=1.0.0,<2.0.0
 # Database Drivers
 psycopg2-binary>=2.9.9
 
-# Image Processing & Utilities
+# Image Processing & ML Inference
 Pillow>=10.2.0
 numpy>=1.26.0
+onnxruntime>=1.17.0
 requests>=2.31.0
 
 # Production WSGI Servers

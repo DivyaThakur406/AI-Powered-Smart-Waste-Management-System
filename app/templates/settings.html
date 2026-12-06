@@ -247,9 +247,15 @@
           <strong>{{ ai_info.engine }}</strong>
         </li>
         <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
-          <span class="text-muted">Target Output Streams:</span>
-          <span>Organic, Recyclable, Hazardous, General</span>
+          <span class="text-muted">Target Output Classes:</span>
+          <span>8 Materials (4 Municipal Streams)</span>
         </li>
+        {% if ai_info.test_accuracy %}
+        <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
+          <span class="text-muted">Held-Out Test Accuracy:</span>
+          <strong class="text-emerald-400">{{ ai_info.test_accuracy }}% (Macro F1: {{ ai_info.macro_f1 }}%)</strong>
+        </li>
+        {% endif %}
         <li class="list-group-item bg-transparent text-white px-0 py-2 d-flex justify-content-between border-secondary border-opacity-10">
           <span class="text-muted">Confidence Acceptance Threshold:</span>
           <strong>{{ confidence_threshold }}%</strong>

@@ -380,9 +380,10 @@ def run_master_test_suite():
     print("  --> Passed: Incident report filed with photo attachment, and admin status resolved.")
 
     # -------------------------------------------------------------------------
-    # TEST 15: AI Image Classification
+    # TEST 15: AI Image Classification (Real MobileNetV2 ONNX Inference)
     # -------------------------------------------------------------------------
     print("\n[TEST 15/22] Testing AI Image Classification & Softmax Confidence...")
+    from app.services.ai_service import CLASSES as AI_CLASSES
     scan_img = make_test_image(color=(46, 139, 87))  # Emerald/green waste
     scan_data = {
         "image": (scan_img, "organic_leaves.jpg"),
@@ -394,11 +395,11 @@ def run_master_test_suite():
     with app.app_context():
         latest_scan = ClassificationLog.query.order_by(ClassificationLog.id.desc()).first()
         assert latest_scan is not None
-        assert latest_scan.predicted_category in ["organic", "recyclable", "hazardous", "general"]
+        assert latest_scan.predicted_category in AI_CLASSES
         assert 0.0 <= latest_scan.confidence_score <= 1.0
         assert latest_scan.recommended_bin_type != ""
     results["15_ai_classification"] = "PASSED"
-    print(f"  --> Passed: AI predicted '{latest_scan.predicted_category}' ({latest_scan.confidence_score * 100:.1f}%) -> {latest_scan.recommended_bin_type}.")
+    print(f"  --> Passed: MobileNetV2 ONNX predicted '{latest_scan.predicted_category}' ({latest_scan.confidence_score * 100:.1f}%) -> {latest_scan.recommended_bin_type}.")
 
     # -------------------------------------------------------------------------
     # TEST 16: Classification History Storage

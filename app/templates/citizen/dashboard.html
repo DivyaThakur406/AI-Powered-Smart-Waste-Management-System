@@ -159,7 +159,7 @@
               <tr>
                 <td><small>{{ scan.created_at.strftime('%d %b, %H:%M') }}</small></td>
                 <td>
-                  <span class="badge {% if scan.predicted_category == 'organic' %}bg-success{% elif scan.predicted_category == 'recyclable' %}bg-primary{% elif scan.predicted_category == 'hazardous' %}bg-danger{% else %}bg-secondary{% endif %} text-capitalize">
+                  <span class="badge {% if scan.predicted_category == 'organic' %}bg-success{% elif scan.predicted_category in ['recyclable', 'plastic', 'paper', 'cardboard', 'glass', 'metal'] %}bg-primary{% elif scan.predicted_category == 'hazardous' %}bg-danger{% else %}bg-secondary{% endif %} text-capitalize">
                     {{ scan.predicted_category }}
                   </span>
                 </td>
