@@ -173,20 +173,26 @@
       </button>
     </form>
 
-    {% if config.DEBUG %}
-    <!-- Instant Demo Accounts (Development Only) -->
+    {% if config.DEBUG and demo_roles and (demo_roles.citizen or demo_roles.staff or demo_roles.admin) %}
+    <!-- Instant Demo Accounts (Development Only, shown only for existing DB roles) -->
     <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 text-center">
       <p class="text-muted small fw-semibold mb-2">1-Click Evaluation Sign In (Dev Mode)</p>
       <div class="demo-btn-group">
+        {% if demo_roles.citizen %}
         <a href="{{ url_for('auth.login', quick='citizen') }}" class="btn btn-sm btn-surface text-truncate" title="Sign in as Citizen">
           <i class="bi bi-person text-emerald-400 d-block mb-1 fs-5"></i> Citizen
         </a>
+        {% endif %}
+        {% if demo_roles.staff %}
         <a href="{{ url_for('auth.login', quick='staff') }}" class="btn btn-sm btn-surface text-truncate" title="Sign in as Sanitation Staff">
           <i class="bi bi-truck text-primary d-block mb-1 fs-5"></i> Staff
         </a>
+        {% endif %}
+        {% if demo_roles.admin %}
         <a href="{{ url_for('auth.login', quick='admin') }}" class="btn btn-sm btn-surface text-truncate" title="Sign in as Administrator">
           <i class="bi bi-shield-check text-warning d-block mb-1 fs-5"></i> Admin
         </a>
+        {% endif %}
       </div>
     </div>
     {% endif %}

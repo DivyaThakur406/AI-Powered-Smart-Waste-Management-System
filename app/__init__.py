@@ -126,10 +126,21 @@ def create_app(config_name: str = None) -> Flask:
             )
         except Exception:
             unread_notifications_count = 0
+        demo_roles = {}
+        if app.debug:
+            try:
+                demo_roles = {
+                    "admin": User.query.filter_by(role="admin", is_active=True).first() is not None,
+                    "staff": User.query.filter_by(role="staff", is_active=True).first() is not None,
+                    "citizen": User.query.filter_by(role="citizen", is_active=True).first() is not None,
+                }
+            except Exception:
+                demo_roles = {}
         return {
             "current_year": 2026,
             "open_alerts_count": open_alerts_count,
             "unread_notifications_count": unread_notifications_count,
+            "demo_roles": demo_roles,
         }
 
     # Register blueprints

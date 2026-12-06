@@ -232,6 +232,64 @@ def run_role_dashboard_tests():
     print("  --> Passed: Full Citizen -> Admin -> Staff pickup lifecycle, notifications, photo upload & audit log verified.")
 
     print("\n" + "=" * 78)
+    print(" [4] Testing Fresh DB First-Admin Setup -> Admin Creates Staff -> Citizen Registers")
+    print("=" * 78)
+    fresh_app = create_app("testing")
+    fresh_client = fresh_app.test_client()
+    with fresh_app.app_context():
+        db.create_all()
+
+    # No admin exists -> /login redirects to /setup
+    r_login = fresh_client.get("/login", follow_redirects=False)
+    assert r_login.status_code == 302 and "/setup" in r_login.headers["Location"]
+
+    # First-admin setup creates master admin and locks /setup
+    r_setup = fresh_client.post("/setup", data={
+        "username": "master_adm",
+        "email": "master@ecosmart.gov",
+        "full_name": "Master Admin",
+        "password": "Master@1234",
+        "confirm_password": "Master@1234",
+    }, follow_redirects=False)
+    assert r_setup.status_code == 302 and "/admin/dashboard" in r_setup.headers["Location"]
+
+    # Calling /switch-role/staff when no staff exists must NOT show broken demo error
+    r_sw = fresh_client.get("/switch-role/staff", follow_redirects=True)
+    assert b"Requested demonstration account not found in database" not in r_sw.data
+    assert b"No active Staff account exists yet" in r_sw.data
+
+    # Admin creates Staff account
+    r_mk_staff = fresh_client.post("/users/new", data={
+        "username": "field_staff_1",
+        "email": "field1@ecosmart.gov",
+        "full_name": "Field Officer One",
+        "role": "staff",
+        "password": "Staff@1234",
+    }, follow_redirects=True)
+    assert r_mk_staff.status_code == 200
+    fresh_client.get("/logout")
+
+    # Citizen registers via /register (cannot self-register as admin)
+    r_reg = fresh_client.post("/register", data={
+        "username": "cit_user_1",
+        "email": "cit1@ecosmart.org",
+        "full_name": "Citizen One",
+        "password": "Citizen@1234",
+        "confirm_password": "Citizen@1234",
+    }, follow_redirects=False)
+    assert r_reg.status_code == 302 and "/citizen/dashboard" in r_reg.headers["Location"]
+    fresh_client.get("/logout")
+
+    # Staff logs in via Staff portal -> /staff/dashboard
+    r_stf = fresh_client.post("/login", data={
+        "portal_role": "staff",
+        "username": "field_staff_1",
+        "password": "Staff@1234",
+    }, follow_redirects=False)
+    assert r_stf.status_code == 302 and "/staff/dashboard" in r_stf.headers["Location"]
+    print("  --> Passed: Fresh DB setup, Admin staff creation, Citizen registration, and 3-role login verified.")
+
+    print("\n" + "=" * 78)
     print(" [ALL THREE ROLE DASHBOARD & RBAC E2E TESTS PASSED!]")
     print("=" * 78 + "\n")
 

@@ -88,13 +88,13 @@ def init_database():
         else:
             print(f" [i] Zones already exist ({zone_count} zones found).")
 
-        # 3. Seed Users if empty
+        # 3. Provision initial Master Administrator ONLY if explicitly configured via env var
         admin_user = User.query.filter_by(role="admin").first()
-        if not admin_user:
+        env_admin_password = os.getenv("ADMIN_PASSWORD", "").strip()
+        if not admin_user and env_admin_password:
             admin_username = os.getenv("ADMIN_USERNAME", "admin").strip()
             admin_email = os.getenv("ADMIN_EMAIL", "admin@ecosmart.gov").strip()
             admin_full_name = os.getenv("ADMIN_FULL_NAME", "Master Administrator").strip()
-            admin_password = os.getenv("ADMIN_PASSWORD", "Admin@12345").strip()
 
             print(f" [+] Creating Master Administrator account ('{admin_username}')...")
             admin = User(
@@ -104,45 +104,14 @@ def init_database():
                 role="admin",
                 is_active=True,
             )
-            admin.set_password(admin_password)
+            admin.set_password(env_admin_password)
             db.session.add(admin)
             db.session.commit()
             print(f"     Admin account ready. Email: {admin_email}")
+        elif not admin_user:
+            print(" [i] No Administrator exists yet. First-time /setup wizard will initialize the Master Admin.")
         else:
             print(f" [i] Master Administrator exists ('{admin_user.username}').")
-
-        # Ensure Staff Account exists for demonstrations
-        staff_user = User.query.filter_by(role="staff").first()
-        first_zone = Zone.query.first()
-        if not staff_user:
-            print(" [+] Creating default Sanitation Staff account ('staff_john')...")
-            staff = User(
-                username=os.getenv("STAFF_USERNAME", "staff_john").strip(),
-                email=os.getenv("STAFF_EMAIL", "staff@ecosmart.gov").strip(),
-                full_name="Officer John Davis",
-                role="staff",
-                is_active=True,
-                zone_id=first_zone.id if first_zone else None,
-            )
-            staff.set_password(os.getenv("STAFF_PASSWORD", "Staff@12345").strip())
-            db.session.add(staff)
-            db.session.commit()
-
-        # Ensure Citizen Account exists for demonstrations
-        citizen_user = User.query.filter_by(role="citizen").first()
-        if not citizen_user:
-            print(" [+] Creating default Citizen account ('citizen_sarah')...")
-            citizen = User(
-                username=os.getenv("CITIZEN_USERNAME", "citizen_sarah").strip(),
-                email=os.getenv("CITIZEN_EMAIL", "citizen@ecosmart.gov").strip(),
-                full_name="Sarah Jenkins",
-                role="citizen",
-                is_active=True,
-                zone_id=first_zone.id if first_zone else None,
-            )
-            citizen.set_password(os.getenv("CITIZEN_PASSWORD", "Citizen@12345").strip())
-            db.session.add(citizen)
-            db.session.commit()
 
         # 4. Seed Initial Smart Bins if empty
         bin_count = Bin.query.count()

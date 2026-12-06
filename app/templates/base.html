@@ -381,7 +381,7 @@
       </div>
 
       <div class="topbar-actions">
-        {% if config.DEBUG %}
+        {% if config.DEBUG and demo_roles and (demo_roles.staff or demo_roles.citizen) %}
         <div class="dropdown quick-switch-dropdown d-none d-sm-block">
           <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown">
             <i class="bi bi-person-badge text-emerald-400"></i>
@@ -389,9 +389,9 @@
           </button>
           <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end shadow">
             <li><h6 class="dropdown-header">Fast Demo Account Switcher</h6></li>
-            <li><a class="dropdown-item" href="{{ url_for('auth.switch_role', role='admin') }}">Admin Portal</a></li>
-            <li><a class="dropdown-item" href="{{ url_for('auth.switch_role', role='staff') }}">Staff Field Ops</a></li>
-            <li><a class="dropdown-item" href="{{ url_for('auth.switch_role', role='citizen') }}">Citizen Eco Portal</a></li>
+            {% if demo_roles.admin %}<li><a class="dropdown-item" href="{{ url_for('auth.switch_role', role='admin') }}">Admin Portal</a></li>{% endif %}
+            {% if demo_roles.staff %}<li><a class="dropdown-item" href="{{ url_for('auth.switch_role', role='staff') }}">Staff Field Ops</a></li>{% endif %}
+            {% if demo_roles.citizen %}<li><a class="dropdown-item" href="{{ url_for('auth.switch_role', role='citizen') }}">Citizen Eco Portal</a></li>{% endif %}
           </ul>
         </div>
         {% endif %}

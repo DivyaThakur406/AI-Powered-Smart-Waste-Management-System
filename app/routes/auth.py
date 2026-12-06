@@ -6,6 +6,15 @@ from app.models import db, User, Zone, AuditLog
 auth_bp = Blueprint("auth", __name__)
 
 
+def _available_demo_roles() -> dict:
+    """Check which roles actually have at least one active account in the database."""
+    return {
+        "admin": User.query.filter_by(role="admin", is_active=True).first() is not None,
+        "staff": User.query.filter_by(role="staff", is_active=True).first() is not None,
+        "citizen": User.query.filter_by(role="citizen", is_active=True).first() is not None,
+    }
+
+
 def _clear_auth_session():
     """Clear all authentication & role session state while preserving CSRF token continuity."""
     csrf_token = session.get("_csrf_token")
@@ -152,6 +161,14 @@ def login(portal_role=None):
             session["user_role"] = user.role
             flash(f"Welcome, {user.full_name}! Signed in as {user.role.capitalize()}.", "success")
             return _redirect_for_role(user)
+        if quick_role == "citizen":
+            flash("No active Citizen account exists yet. Please register a Citizen account.", "info")
+            return redirect(url_for("auth.register"))
+        if quick_role == "staff":
+            flash("No active Staff account exists yet. Sign in as Administrator to create a Staff account.", "warning")
+            return redirect(url_for("auth.login", portal_role="staff"))
+        flash("No active Administrator account exists yet. Complete first-time setup.", "warning")
+        return redirect(url_for("auth.initial_admin_setup"))
 
     # If already authenticated: allow switching if visiting a different /login/<portal_role>, else redirect to own dashboard
     if request.method == "GET" and current_user.is_authenticated:
@@ -161,6 +178,8 @@ def login(portal_role=None):
         else:
             return _redirect_for_role(current_user)
 
+    demo_roles = _available_demo_roles() if current_app.config.get("DEBUG") else {}
+
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
@@ -168,7 +187,7 @@ def login(portal_role=None):
 
         if not username or not password:
             flash("Please enter both username and password.", "warning")
-            return render_template("auth/login.html", selected_portal=selected_portal or "citizen")
+            return render_template("auth/login.html", selected_portal=selected_portal or "citizen", demo_roles=demo_roles)
 
         user = User.query.filter(
             (User.username == username) | (User.email == username.lower())
@@ -177,7 +196,7 @@ def login(portal_role=None):
         if user and user.check_password(password):
             if not user.is_active:
                 flash("Your account has been deactivated. Please contact municipal administration.", "danger")
-                return render_template("auth/login.html", selected_portal=selected_portal or "citizen")
+                return render_template("auth/login.html", selected_portal=selected_portal or "citizen", demo_roles=demo_roles)
 
             # Always read actual role from database; validate against selected portal if provided
             db_role = (user.role or "citizen").strip().lower()
@@ -187,7 +206,7 @@ def login(portal_role=None):
                     f"Please use the {db_role.capitalize()} Login tab.",
                     "danger",
                 )
-                return render_template("auth/login.html", selected_portal=db_role)
+                return render_template("auth/login.html", selected_portal=db_role, demo_roles=demo_roles)
 
             # Clear any stale session data from a previous login before establishing the new session
             _clear_auth_session()
@@ -219,7 +238,7 @@ def login(portal_role=None):
         else:
             flash("Invalid username or password. Please verify your credentials.", "danger")
 
-    return render_template("auth/login.html", selected_portal=selected_portal or "citizen")
+    return render_template("auth/login.html", selected_portal=selected_portal or "citizen", demo_roles=demo_roles)
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
@@ -318,8 +337,19 @@ def switch_role(role):
         flash(f"Switched session to {user.full_name} ({user.role.capitalize()}).", "info")
         return _redirect_for_role(user)
 
-    flash("Requested demonstration account not found in database.", "warning")
-    return redirect(url_for("views.dashboard"))
+    if role_key == "staff":
+        flash("No active Staff account exists yet. Create a Staff account in User Management first.", "warning")
+        if current_user.is_authenticated and current_user.is_admin:
+            return redirect(url_for("views.user_management"))
+        return redirect(url_for("auth.login", portal_role="staff"))
+    if role_key == "citizen":
+        flash("No active Citizen account exists yet. Please register a Citizen account.", "info")
+        if current_user.is_authenticated and current_user.is_admin:
+            return redirect(url_for("views.user_management"))
+        return redirect(url_for("auth.register"))
+
+    flash("No active Administrator account exists yet.", "warning")
+    return redirect(url_for("auth.login"))
 
 
 @auth_bp.route("/logout")
