@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1"><i class="bi bi-journal-check text-warning me-2"></i>System Audit Logs</h3>
+    <p class="text-muted small mb-0">Immutable trail of authentication, user management, smart bin registration, pickup dispatch, and complaint actions.</p>
+  </div>
+  <a href="{{ url_for('views.admin_dashboard') }}" class="btn btn-surface">
+    <i class="bi bi-arrow-left"></i> Back to Admin Control Panel
+  </a>
+</div>
+
+<div class="eco-card">
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Actor</th>
+          <th>Role</th>
+          <th>Action</th>
+          <th>Target</th>
+          <th>Details</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td><small class="text-muted">{{ log.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</small></td>
+          <td><strong>@{{ log.actor_username }}</strong></td>
+          <td><span class="user-role-badge role-{{ log.actor_role }}">{{ log.actor_role }}</span></td>
+          <td><code>{{ log.action }}</code></td>
+          <td><small class="text-muted">{{ log.target_type or '-' }}{% if log.target_id %} #{{ log.target_id }}{% endif %}</small></td>
+          <td><small>{{ log.details or '-' }}</small></td>
+          <td><small class="text-muted">{{ log.ip_address or '-' }}</small></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="text-center py-4 text-muted">No audit events recorded yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

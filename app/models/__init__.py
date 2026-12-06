@@ -12,6 +12,9 @@ from app.models.alert import Alert
 from app.models.classification_log import ClassificationLog
 from app.models.collection_record import CollectionRecord
 from app.models.report import Report
+from app.models.pickup_request import PickupRequest
+from app.models.notification import Notification
+from app.models.audit_log import AuditLog
 
 __all__ = [
     "db",
@@ -23,4 +26,7 @@ __all__ = [
     "ClassificationLog",
     "CollectionRecord",
     "Report",
+    "PickupRequest",
+    "Notification",
+    "AuditLog",
 ]

@@ -76,18 +76,54 @@ def staff_required(f):
     return decorated_function
 
 
+def role_required(*allowed_roles, error_title="Access Denied", error_message=None):
+    """Strict role-based authorization decorator restricting access to exact allowed roles."""
+    def decorator(f):
+        @wraps(f)
+        def decorated_function(*args, **kwargs):
+            if not current_user.is_authenticated:
+                if is_api_request():
+                    return jsonify({
+                        "error": "Unauthorized",
+                        "message": "Authentication required to access this resource.",
+                        "status_code": 401
+                    }), 401
+                flash("Please sign in to access this page.", "warning")
+                return redirect(url_for("auth.login", next=request.path))
+
+            if current_user.role not in allowed_roles:
+                msg = error_message or f"This resource is restricted to {', '.join(r.capitalize() for r in allowed_roles)} accounts."
+                if is_api_request():
+                    return jsonify({
+                        "error": "Forbidden",
+                        "message": msg,
+                        "status_code": 403
+                    }), 403
+                return render_template(
+                    "errors/error.html",
+                    error_code=403,
+                    error_title=error_title,
+                    error_message=msg,
+                    error_icon="bi-shield-lock",
+                ), 403
+            return f(*args, **kwargs)
+        return decorated_function
+    return decorator
+
+
+def staff_only_required(f):
+    """Enforce strictly sanitation staff role (blocks admin and citizen from staff-only dashboard)."""
+    return role_required(
+        "staff",
+        error_title="Access Denied (Sanitation Staff Only)",
+        error_message="This Field Operations Portal is reserved for Sanitation Staff accounts."
+    )(f)
+
+
 def citizen_required(f):
-    """Enforce citizen role (or logged in user)."""
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if not current_user.is_authenticated:
-            if is_api_request():
-                return jsonify({
-                    "error": "Unauthorized",
-                    "message": "Authentication required to access citizen portal.",
-                    "status_code": 401
-                }), 401
-            flash("Please sign in to access your citizen dashboard.", "warning")
-            return redirect(url_for("auth.login", next=request.path))
-        return f(*args, **kwargs)
-    return decorated_function
+    """Enforce strictly citizen role (blocks admin and staff from citizen-only portal)."""
+    return role_required(
+        "citizen",
+        error_title="Access Denied (Citizen Portal Only)",
+        error_message="This Eco Portal is reserved for registered Citizen accounts."
+    )(f)

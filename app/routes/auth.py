@@ -1,9 +1,35 @@
 from urllib.parse import urlparse
 from flask import Blueprint, render_template, redirect, url_for, flash, request, current_app
 from flask_login import login_user, logout_user, login_required, current_user
-from app.models import db, User, Zone
+from app.models import db, User, Zone, AuditLog
 
 auth_bp = Blueprint("auth", __name__)
+
+
+def _redirect_for_role(user):
+    """Redirect authenticated user strictly to their own role dashboard."""
+    if user.role == "admin":
+        return redirect(url_for("views.admin_dashboard"))
+    if user.role == "staff":
+        return redirect(url_for("views.staff_dashboard"))
+    return redirect(url_for("views.citizen_dashboard"))
+
+
+def _is_next_allowed_for_role(next_path: str, role: str) -> bool:
+    """Prevent redirecting a user after login to another role's dashboard."""
+    if not next_path:
+        return False
+    if next_path.startswith("/admin") and role != "admin":
+        return False
+    if next_path.startswith("/staff") and role != "staff":
+        return False
+    if next_path.startswith("/citizen") and role != "citizen":
+        return False
+    if next_path.startswith("/users") and role != "admin":
+        return False
+    if next_path.startswith("/analytics") and role != "admin":
+        return False
+    return True
 
 
 def is_safe_redirect_url(target):
@@ -81,15 +107,23 @@ def initial_admin_setup():
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
-def login():
-    """Secure authentication view with credential validation, role routing, and demo shortcuts."""
+@auth_bp.route("/login/<portal_role>", methods=["GET", "POST"])
+def login(portal_role=None):
+    """Secure authentication view with separate Admin, Citizen, and Staff login portals."""
     if current_user.is_authenticated:
-        return redirect(url_for("views.dashboard"))
+        return _redirect_for_role(current_user)
+
+    if portal_role and portal_role not in ("admin", "staff", "citizen"):
+        portal_role = None
 
     # If no administrator exists in the entire database, guide user to first-time setup
     if User.query.filter_by(role="admin").first() is None:
         flash("No administrator account found. Please initialize the master administrator.", "info")
         return redirect(url_for("auth.initial_admin_setup"))
+
+    selected_portal = (request.form.get("portal_role") or portal_role or request.args.get("role") or "").strip().lower()
+    if selected_portal not in ("admin", "staff", "citizen"):
+        selected_portal = ""
 
     # Quick demo evaluation shortcut via query parameter (Development / Testing only)
     quick_role = request.args.get("quick")
@@ -108,7 +142,7 @@ def login():
         if user:
             login_user(user, remember=True)
             flash(f"Welcome, {user.full_name}! Signed in as {user.role.capitalize()}.", "success")
-            return redirect(url_for("views.dashboard"))
+            return _redirect_for_role(user)
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -117,7 +151,7 @@ def login():
 
         if not username or not password:
             flash("Please enter both username and password.", "warning")
-            return render_template("auth/login.html")
+            return render_template("auth/login.html", selected_portal=selected_portal or "citizen")
 
         user = User.query.filter(
             (User.username == username) | (User.email == username.lower())
@@ -126,19 +160,43 @@ def login():
         if user and user.check_password(password):
             if not user.is_active:
                 flash("Your account has been deactivated. Please contact municipal administration.", "danger")
-                return render_template("auth/login.html")
+                return render_template("auth/login.html", selected_portal=selected_portal or "citizen")
+
+            # If user used a role-specific login portal, enforce role match
+            if selected_portal and user.role != selected_portal:
+                flash(
+                    f"Access denied for {selected_portal.capitalize()} login: this account is registered as {user.role.capitalize()}. "
+                    f"Please use the {user.role.capitalize()} Login tab.",
+                    "danger",
+                )
+                return render_template("auth/login.html", selected_portal=user.role)
 
             login_user(user, remember=remember)
+            try:
+                db.session.add(AuditLog(
+                    actor_id=user.id,
+                    actor_username=user.username,
+                    actor_role=user.role,
+                    action="user_login",
+                    target_type="user",
+                    target_id=str(user.id),
+                    details=f"Signed in via {selected_portal or 'standard'} login",
+                    ip_address=request.remote_addr,
+                ))
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+
             flash(f"Welcome back, {user.full_name}!", "success")
 
             next_page = request.args.get("next")
-            if next_page and is_safe_redirect_url(next_page):
+            if next_page and is_safe_redirect_url(next_page) and _is_next_allowed_for_role(next_page, user.role):
                 return redirect(next_page)
-            return redirect(url_for("views.dashboard"))
+            return _redirect_for_role(user)
         else:
             flash("Invalid username or password. Please verify your credentials.", "danger")
 
-    return render_template("auth/login.html")
+    return render_template("auth/login.html", selected_portal=selected_portal or "citizen")
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])

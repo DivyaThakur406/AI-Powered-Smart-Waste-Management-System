@@ -42,6 +42,7 @@ class Config:
     UPLOAD_FOLDER = Path(_upload_env) if Path(_upload_env).is_absolute() else (BASE_DIR / _upload_env)
     CLASSIFICATION_UPLOADS = UPLOAD_FOLDER / "classifications"
     REPORT_UPLOADS = UPLOAD_FOLDER / "reports"
+    COLLECTION_UPLOADS = UPLOAD_FOLDER / "collections"
     
     # Max file upload size (default 16MB)
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", 16 * 1024 * 1024))

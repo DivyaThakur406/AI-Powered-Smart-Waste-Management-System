@@ -30,11 +30,15 @@ from app.models import (
     ClassificationLog,
     CollectionRecord,
     Report,
+    PickupRequest,
+    Notification,
+    AuditLog,
 )
 from app.services.ai_service import AIService
 from app.services.bin_service import BinService
 from app.services.stats_service import StatsService
-from app.utils.decorators import admin_required, staff_required
+from app.services.portal_service import PickupService, NotificationService, AuditService
+from app.utils.decorators import admin_required, staff_required, staff_only_required, citizen_required
 
 views_bp = Blueprint("views", __name__)
 
@@ -81,9 +85,9 @@ def admin_dashboard():
 # -----------------------------------------------------------------------------
 
 @views_bp.route("/staff/dashboard")
-@staff_required
+@staff_only_required
 def staff_dashboard():
-    """Sanitation Staff Dashboard with assigned collections, zone bins, and alerts."""
+    """Sanitation Staff Dashboard with assigned collections, pickups, GPS nav, and daily/monthly stats."""
     staff_data = StatsService.get_staff_dashboard_stats(current_user)
     return render_template("staff/dashboard.html", data=staff_data, page_title="Sanitation Staff Portal")
 
@@ -93,9 +97,9 @@ def staff_dashboard():
 # -----------------------------------------------------------------------------
 
 @views_bp.route("/citizen/dashboard")
-@login_required
+@citizen_required
 def citizen_dashboard():
-    """Citizen Dashboard with AI Scanner widget, nearby bins, and classification logs."""
+    """Citizen Dashboard with AI Scanner, pickup scheduling, recycling stats, and notifications."""
     citizen_data = StatsService.get_citizen_dashboard_stats(current_user)
     return render_template("citizen/dashboard.html", data=citizen_data, page_title="Citizen Eco Portal")
 
@@ -210,6 +214,7 @@ def create_bin():
             "status": "active",
         }
         new_bin = BinService.create_bin(data)
+        AuditService.log(current_user, "register_smart_bin", "bin", new_bin.id, f"{new_bin.bin_code} in {new_bin.zone.name}")
         flash(f"Smart Receptacle '{new_bin.bin_code}' ({new_bin.name}) registered in {new_bin.zone.name}!", "success")
     except Exception as exc:
         db.session.rollback()
@@ -335,7 +340,7 @@ def simulate_telemetry():
 # -----------------------------------------------------------------------------
 
 @views_bp.route("/monitoring")
-@login_required
+@staff_required
 def live_monitoring():
     """Live Monitoring telemetry center with real-time gauges and GIS map data."""
     all_bins = Bin.query.order_by(Bin.current_fill_level.desc()).all()
@@ -358,7 +363,7 @@ def live_monitoring():
 # -----------------------------------------------------------------------------
 
 @views_bp.route("/alerts")
-@login_required
+@staff_required
 def alerts():
     """Urban Intelligence Command Center: Operational Alerts & Incident Telemetry."""
     # Seed baseline demo alerts only in debug mode if database alerts table is empty
@@ -561,7 +566,7 @@ def resolve_alert(alert_id):
 # -----------------------------------------------------------------------------
 
 @views_bp.route("/collections")
-@login_required
+@staff_required
 def collections():
     """Sanitation collection runs, scheduling, and historical records."""
     status_filter = request.args.get("status", "all")
@@ -655,7 +660,7 @@ def complete_collection(record_id):
 # -----------------------------------------------------------------------------
 
 @views_bp.route("/analytics")
-@login_required
+@admin_required
 def analytics():
     """Detailed municipal solid waste analytics, volume totals, and efficiency trends."""
     total_bins = Bin.query.count()
@@ -716,7 +721,7 @@ def analytics():
 
 
 @views_bp.route("/analytics/export-csv")
-@login_required
+@admin_required
 def export_csv():
     """Download bin performance and telemetry metrics as CSV."""
     output = io.StringIO()
@@ -752,9 +757,11 @@ def export_csv():
 @views_bp.route("/reports")
 @login_required
 def reports():
-    """Incident reports list with submission modal and admin resolution."""
+    """Incident reports list: Citizens see their own complaints; Staff/Admin see all municipal complaints."""
     status_filter = request.args.get("status", "all")
     query = Report.query
+    if current_user.is_citizen:
+        query = query.filter_by(user_id=current_user.id)
     if status_filter != "all":
         query = query.filter_by(status=status_filter)
 
@@ -845,9 +852,18 @@ def update_report_status(report_id):
         report.status = new_status
         if notes:
             report.admin_notes = notes
+        if report.user_id:
+            NotificationService.notify_user(
+                report.user_id,
+                f"Complaint #{report.id} Updated",
+                f"Your {report.report_type.replace('_', ' ')} complaint status is now {new_status.capitalize()}.",
+                category="complaint",
+                link="/reports",
+            )
         db.session.commit()
+        AuditService.log(current_user, "update_complaint_status", "report", report.id, f"Status -> {new_status}")
         flash(f"Report #{report.id} marked as {new_status.capitalize()}.", "success")
-    return redirect(url_for("views.reports"))
+    return redirect(request.referrer or url_for("views.reports"))
 
 
 # -----------------------------------------------------------------------------
@@ -934,6 +950,7 @@ def create_user():
         new_u.set_password(password)
         db.session.add(new_u)
         db.session.commit()
+        AuditService.log(current_user, f"create_{new_u.role}_user", "user", new_u.id, f"Created @{new_u.username} ({new_u.role})")
         flash(f"User account created for {new_u.full_name} ({new_u.role.capitalize()})!", "success")
     except Exception as exc:
         db.session.rollback()
@@ -1111,3 +1128,130 @@ def uploaded_file(category, filename):
     except Exception as exc:
         current_app.logger.error(f"Error serving upload {category}/{filename}: {exc}")
         return "File not found", 404
+
+
+# -----------------------------------------------------------------------------
+# 14. ROLE-SPECIFIC PICKUP WORKFLOWS, NOTIFICATIONS & AUDIT LOGS
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/citizen/pickups/new", methods=["POST"])
+@citizen_required
+def citizen_create_pickup():
+    """Citizen schedules a new door-to-door or zone waste collection request."""
+    try:
+        req = PickupService.create_citizen_pickup(current_user, request.form)
+        flash(f"Pickup request {req.request_code} scheduled successfully!", "success")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Could not schedule pickup: {exc}", "danger")
+    return redirect(url_for("views.citizen_dashboard"))
+
+
+@views_bp.route("/citizen/pickups/<int:pickup_id>/cancel", methods=["POST"])
+@citizen_required
+def citizen_cancel_pickup(pickup_id):
+    """Citizen cancels an eligible personal pickup request."""
+    try:
+        req = PickupService.cancel_by_citizen(current_user, pickup_id)
+        flash(f"Pickup request {req.request_code} has been cancelled.", "info")
+    except PermissionError as exc:
+        flash(str(exc), "danger")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Could not cancel pickup: {exc}", "danger")
+    return redirect(url_for("views.citizen_dashboard"))
+
+
+@views_bp.route("/staff/pickups/<int:pickup_id>/accept", methods=["POST"])
+@staff_only_required
+def staff_accept_pickup(pickup_id):
+    """Sanitation Staff accepts an assigned pickup task."""
+    try:
+        req = PickupService.update_staff_status(current_user, pickup_id, "accepted")
+        flash(f"Accepted task {req.request_code}. Ready for dispatch!", "success")
+    except PermissionError as exc:
+        flash(str(exc), "danger")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Error updating task: {exc}", "danger")
+    return redirect(url_for("views.staff_dashboard"))
+
+
+@views_bp.route("/staff/pickups/<int:pickup_id>/start", methods=["POST"])
+@staff_only_required
+def staff_start_pickup(pickup_id):
+    """Sanitation Staff marks an assigned/accepted pickup as in progress."""
+    try:
+        req = PickupService.update_staff_status(current_user, pickup_id, "in_progress")
+        flash(f"Pickup {req.request_code} is now In Progress.", "info")
+    except PermissionError as exc:
+        flash(str(exc), "danger")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Error updating task: {exc}", "danger")
+    return redirect(url_for("views.staff_dashboard"))
+
+
+@views_bp.route("/staff/pickups/<int:pickup_id>/complete", methods=["POST"])
+@staff_only_required
+def staff_complete_pickup(pickup_id):
+    """Sanitation Staff completes an assigned pickup with collected weight and optional photo proof."""
+    try:
+        req = PickupService.update_staff_status(
+            current_user,
+            pickup_id,
+            "completed",
+            actual_weight=request.form.get("actual_weight_kg"),
+            notes=request.form.get("completion_notes"),
+            photo_file=request.files.get("completion_photo"),
+        )
+        flash(f"Pickup {req.request_code} completed ({req.actual_weight_kg:.1f} kg)!", "success")
+    except PermissionError as exc:
+        flash(str(exc), "danger")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Error completing pickup: {exc}", "danger")
+    return redirect(url_for("views.staff_dashboard"))
+
+
+@views_bp.route("/admin/pickups/<int:pickup_id>/assign", methods=["POST"])
+@admin_required
+def admin_assign_pickup(pickup_id):
+    """Admin assigns a citizen pickup request to an active staff member."""
+    staff_id = request.form.get("staff_id", type=int)
+    if not staff_id:
+        flash("Please select an active Sanitation Staff member.", "warning")
+        return redirect(request.referrer or url_for("views.admin_dashboard"))
+    try:
+        req = PickupService.assign_staff(current_user, pickup_id, staff_id)
+        flash(f"Assigned {req.request_code} to {req.staff.full_name}.", "success")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Error assigning pickup: {exc}", "danger")
+    return redirect(request.referrer or url_for("views.admin_dashboard"))
+
+
+@views_bp.route("/admin/audit-logs")
+@admin_required
+def admin_audit_logs():
+    """Admin-only Audit Logs viewer."""
+    logs = AuditLog.query.order_by(AuditLog.created_at.desc()).limit(100).all()
+    return render_template("admin/audit_logs.html", logs=logs, page_title="System Audit Logs")
+
+
+@views_bp.route("/notifications")
+@login_required
+def notifications():
+    """Role-scoped Notifications Center showing only the current user's notifications."""
+    items = Notification.query.filter_by(user_id=current_user.id).order_by(Notification.created_at.desc()).limit(50).all()
+    return render_template("notifications.html", notifications=items, page_title="Notifications")
+
+
+@views_bp.route("/notifications/read-all", methods=["POST"])
+@login_required
+def notifications_read_all():
+    """Mark all notifications for the current user as read."""
+    Notification.query.filter_by(user_id=current_user.id, is_read=False).update({"is_read": True})
+    db.session.commit()
+    flash("All notifications marked as read.", "info")
+    return redirect(request.referrer or url_for("views.notifications"))

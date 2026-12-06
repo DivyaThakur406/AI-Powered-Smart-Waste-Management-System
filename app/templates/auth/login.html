@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Sign In | ECO-SMART System</title>
-  
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -23,27 +23,71 @@
     }
     .auth-container {
       width: 100%;
-      max-width: 440px;
+      max-width: 480px;
     }
     .auth-card {
       background-color: var(--bg-card);
       border: 1px solid var(--border-color);
       border-radius: var(--radius-lg);
-      padding: 2.25rem;
+      padding: 2rem;
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    }
+    .role-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+      background: rgba(255, 255, 255, 0.03);
+      padding: 0.35rem;
+      border-radius: 0.75rem;
+      border: 1px solid var(--border-color);
+    }
+    .role-tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 0.55rem 0.4rem;
+      border-radius: 0.55rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.2rem;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    .role-tab-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .role-tab-btn.active[data-role="citizen"] {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #34d399;
+    }
+    .role-tab-btn.active[data-role="staff"] {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: rgba(59, 130, 246, 0.5);
+      color: #60a5fa;
+    }
+    .role-tab-btn.active[data-role="admin"] {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fbbf24;
     }
     .demo-btn-group {
       display: grid;
       grid-template-columns: 1fr 1fr 1fr;
       gap: 0.5rem;
-      margin-top: 1.5rem;
+      margin-top: 1rem;
     }
   </style>
 </head>
 <body>
 
 <div class="auth-container">
-  
+
   <!-- Flash Messages -->
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
@@ -58,29 +102,56 @@
   {% endwith %}
 
   <div class="auth-card">
-    <div class="text-center mb-4">
-      <div class="brand-icon-box mx-auto mb-3" style="width: 52px; height: 52px; font-size: 1.6rem;">
+    <div class="text-center mb-3">
+      <div class="brand-icon-box mx-auto mb-2" style="width: 52px; height: 52px; font-size: 1.6rem;">
         <i class="bi bi-recycle"></i>
       </div>
       <h3 class="fw-bold mb-1">ECO-<span>SMART</span></h3>
-      <p class="text-muted small">AI-Powered Smart Waste Management Portal</p>
+      <p class="text-muted small mb-0">Select your role portal to sign in</p>
+    </div>
+
+    <!-- Separate Role Login Options -->
+    {% set active_portal = selected_portal or 'citizen' %}
+    <div class="role-tabs" role="tablist" aria-label="Role Login Portals">
+      <button type="button" class="role-tab-btn {% if active_portal == 'citizen' %}active{% endif %}" data-role="citizen" onclick="selectPortal('citizen')">
+        <i class="bi bi-person-heart fs-5"></i>
+        <span>Citizen Login</span>
+      </button>
+      <button type="button" class="role-tab-btn {% if active_portal == 'staff' %}active{% endif %}" data-role="staff" onclick="selectPortal('staff')">
+        <i class="bi bi-truck fs-5"></i>
+        <span>Staff Login</span>
+      </button>
+      <button type="button" class="role-tab-btn {% if active_portal == 'admin' %}active{% endif %}" data-role="admin" onclick="selectPortal('admin')">
+        <i class="bi bi-shield-lock fs-5"></i>
+        <span>Admin Login</span>
+      </button>
+    </div>
+
+    <div id="portalBanner" class="small text-center text-muted mb-3 px-2 py-2 rounded" style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-color);">
+      {% if active_portal == 'admin' %}
+        <i class="bi bi-shield-check text-warning me-1"></i> Municipal Administrator Control Panel Access
+      {% elif active_portal == 'staff' %}
+        <i class="bi bi-geo-alt text-info me-1"></i> Authorized Sanitation Collector Field Portal (Admin-issued accounts)
+      {% else %}
+        <i class="bi bi-leaf text-emerald-400 me-1"></i> Citizen Eco Portal — AI Waste Scanner, Pickups &amp; Recycling Stats
+      {% endif %}
     </div>
 
     <!-- Login Form -->
     <form method="POST" action="{{ url_for('auth.login') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="portal_role" id="portalRoleInput" value="{{ active_portal }}">
+
       <div class="mb-3">
         <label class="form-label-custom" for="username">Username or Email</label>
         <div class="input-group">
           <span class="input-group-text bg-surface border-secondary border-opacity-25 text-muted"><i class="bi bi-person"></i></span>
-          <input type="text" class="form-control-custom" id="username" name="username" placeholder="admin or email" required autofocus>
+          <input type="text" class="form-control-custom" id="username" name="username" placeholder="Enter your username or email" required autofocus>
         </div>
       </div>
 
       <div class="mb-3">
-        <div class="d-flex justify-content-between">
-          <label class="form-label-custom" for="password">Password</label>
-        </div>
+        <label class="form-label-custom" for="password">Password</label>
         <div class="input-group">
           <span class="input-group-text bg-surface border-secondary border-opacity-25 text-muted"><i class="bi bi-lock"></i></span>
           <input type="password" class="form-control-custom" id="password" name="password" placeholder="••••••••" required>
@@ -92,9 +163,12 @@
           <input class="form-check-input" type="checkbox" name="remember" id="remember" checked>
           <label class="form-check-label text-muted small" for="remember">Remember me</label>
         </div>
+        <span class="text-muted" style="font-size: 0.72rem;" id="staffHint">
+          {% if active_portal == 'staff' %}Staff accounts are created by Admin{% endif %}
+        </span>
       </div>
 
-      <button type="submit" class="btn btn-emerald w-100 py-2 justify-content-center">
+      <button type="submit" id="loginSubmitBtn" class="btn btn-emerald w-100 py-2 justify-content-center">
         <i class="bi bi-box-arrow-in-right"></i> Sign In to Dashboard
       </button>
     </form>
@@ -102,28 +176,44 @@
     {% if config.DEBUG %}
     <!-- Instant Demo Accounts (Development Only) -->
     <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 text-center">
-      <p class="text-muted small fw-semibold mb-2">⚡ 1-Click Evaluation Sign In (Dev Mode)</p>
+      <p class="text-muted small fw-semibold mb-2">1-Click Evaluation Sign In (Dev Mode)</p>
       <div class="demo-btn-group">
-        <a href="{{ url_for('auth.login', quick='admin') }}" class="btn btn-sm btn-surface text-truncate" title="Sign in as Administrator">
-          <i class="bi bi-shield-check text-success d-block mb-1 fs-5"></i> Admin
+        <a href="{{ url_for('auth.login', quick='citizen') }}" class="btn btn-sm btn-surface text-truncate" title="Sign in as Citizen">
+          <i class="bi bi-person text-emerald-400 d-block mb-1 fs-5"></i> Citizen
         </a>
         <a href="{{ url_for('auth.login', quick='staff') }}" class="btn btn-sm btn-surface text-truncate" title="Sign in as Sanitation Staff">
           <i class="bi bi-truck text-primary d-block mb-1 fs-5"></i> Staff
         </a>
-        <a href="{{ url_for('auth.login', quick='citizen') }}" class="btn btn-sm btn-surface text-truncate" title="Sign in as Citizen">
-          <i class="bi bi-person text-secondary d-block mb-1 fs-5"></i> Citizen
+        <a href="{{ url_for('auth.login', quick='admin') }}" class="btn btn-sm btn-surface text-truncate" title="Sign in as Administrator">
+          <i class="bi bi-shield-check text-warning d-block mb-1 fs-5"></i> Admin
         </a>
       </div>
     </div>
     {% endif %}
 
-    <div class="mt-4 text-center">
-      <span class="text-muted small">New user? </span>
+    <div class="mt-4 text-center" id="registerPrompt">
+      <span class="text-muted small">New citizen? </span>
       <a href="{{ url_for('auth.register') }}" class="text-emerald-400 text-decoration-none small fw-semibold">Register Citizen Account</a>
     </div>
   </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  const portalDescriptions = {
+    citizen: '<i class="bi bi-leaf text-emerald-400 me-1"></i> Citizen Eco Portal — AI Waste Scanner, Pickups &amp; Recycling Stats',
+    staff: '<i class="bi bi-geo-alt text-info me-1"></i> Authorized Sanitation Collector Field Portal (Admin-issued accounts)',
+    admin: '<i class="bi bi-shield-check text-warning me-1"></i> Municipal Administrator Control Panel Access'
+  };
+  function selectPortal(role) {
+    document.querySelectorAll('.role-tab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.role === role);
+    });
+    document.getElementById('portalRoleInput').value = role;
+    document.getElementById('portalBanner').innerHTML = portalDescriptions[role] || portalDescriptions.citizen;
+    document.getElementById('staffHint').textContent = role === 'staff' ? 'Staff accounts are created by Admin' : '';
+    document.getElementById('registerPrompt').style.display = role === 'citizen' ? 'block' : 'none';
+  }
+</script>
 </body>
 </html>

@@ -4,9 +4,12 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request, current_app
 from flask_login import login_required, current_user
 from sqlalchemy import text
-from app.models import db, User, Bin, Zone, Alert, FillReading
+from app.models import db, User, Bin, Zone, Alert, FillReading, PickupRequest, Notification, AuditLog
 from app.services.bin_service import BinService
 from app.services.ai_service import AIService
+from app.services.stats_service import StatsService
+from app.services.portal_service import PickupService
+from app.utils.decorators import admin_required, staff_only_required, citizen_required
 
 api_bp = Blueprint("api", __name__, url_prefix="/api/v1")
 
@@ -215,3 +218,155 @@ def api_classify_waste():
         return jsonify({"error": str(ve)}), 400
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+# -----------------------------------------------------------------------------
+# ROLE-PROTECTED PORTAL APIS (ADMIN, CITIZEN, STAFF)
+# -----------------------------------------------------------------------------
+
+@api_bp.route("/admin/overview", methods=["GET"])
+@admin_required
+def api_admin_overview():
+    """Admin-only operational metrics API."""
+    stats = StatsService.get_admin_dashboard_stats()
+    return jsonify({
+        "total_bins": stats["total_bins"],
+        "total_citizens": stats["total_citizens"],
+        "total_active_staff": stats["total_active_staff"],
+        "total_waste_collected_kg": stats["total_waste_collected_kg"],
+        "pending_pickups_count": stats["pending_pickups_count"],
+        "assigned_pickups_count": stats["assigned_pickups_count"],
+        "completed_pickups_count": stats["completed_pickups_count"],
+        "category_distribution": stats["category_distribution"],
+    }), 200
+
+
+@api_bp.route("/admin/pickups", methods=["GET"])
+@admin_required
+def api_admin_pickups():
+    """Admin-only list of all citizen waste pickup requests."""
+    pickups = PickupRequest.query.order_by(PickupRequest.created_at.desc()).limit(50).all()
+    return jsonify({"count": len(pickups), "pickups": [p.to_dict() for p in pickups]}), 200
+
+
+@api_bp.route("/admin/pickups/<int:pickup_id>/assign", methods=["POST"])
+@admin_required
+def api_admin_assign_pickup(pickup_id):
+    """Admin assigns a citizen pickup request to an active staff member."""
+    payload = request.get_json(silent=True) or request.form
+    staff_id = payload.get("staff_id")
+    if not staff_id:
+        return jsonify({"error": "staff_id is required"}), 400
+    try:
+        req = PickupService.assign_staff(current_user, pickup_id, int(staff_id))
+        return jsonify({"success": True, "pickup": req.to_dict()}), 200
+    except ValueError as ve:
+        return jsonify({"error": str(ve)}), 400
+
+
+@api_bp.route("/admin/audit-logs", methods=["GET"])
+@admin_required
+def api_admin_audit_logs():
+    """Admin-only audit log feed."""
+    logs = AuditLog.query.order_by(AuditLog.created_at.desc()).limit(100).all()
+    return jsonify({"count": len(logs), "audit_logs": [l.to_dict() for l in logs]}), 200
+
+
+@api_bp.route("/citizen/dashboard", methods=["GET"])
+@citizen_required
+def api_citizen_dashboard():
+    """Citizen-only personal stats, recycling impact, and pickup requests."""
+    data = StatsService.get_citizen_dashboard_stats(current_user)
+    return jsonify({
+        "total_scans": data["total_scans"],
+        "diverted_kg": data["diverted_kg"],
+        "co2_saved_kg": data["co2_saved_kg"],
+        "eco_points": data["eco_points"],
+        "scan_breakdown": data["scan_breakdown"],
+        "pickups": [p.to_dict() for p in data["my_pickups"]],
+    }), 200
+
+
+@api_bp.route("/citizen/pickups", methods=["GET", "POST"])
+@citizen_required
+def api_citizen_pickups():
+    """Citizen-only endpoint to list or schedule personal waste pickups."""
+    if request.method == "GET":
+        reqs = PickupRequest.query.filter_by(citizen_id=current_user.id).order_by(PickupRequest.created_at.desc()).all()
+        return jsonify({"count": len(reqs), "pickups": [r.to_dict() for r in reqs]}), 200
+
+    payload = request.get_json(silent=True) or request.form
+    try:
+        req = PickupService.create_citizen_pickup(current_user, payload)
+        return jsonify({"success": True, "pickup": req.to_dict()}), 201
+    except ValueError as ve:
+        return jsonify({"error": str(ve)}), 400
+
+
+@api_bp.route("/citizen/pickups/<int:pickup_id>/cancel", methods=["POST"])
+@citizen_required
+def api_citizen_cancel_pickup(pickup_id):
+    """Citizen cancels an eligible personal pickup request."""
+    try:
+        req = PickupService.cancel_by_citizen(current_user, pickup_id)
+        return jsonify({"success": True, "pickup": req.to_dict()}), 200
+    except PermissionError as pe:
+        return jsonify({"error": str(pe)}), 403
+    except ValueError as ve:
+        return jsonify({"error": str(ve)}), 400
+
+
+@api_bp.route("/staff/tasks", methods=["GET"])
+@staff_only_required
+def api_staff_tasks():
+    """Staff-only endpoint returning assigned pickups and daily/monthly work stats."""
+    data = StatsService.get_staff_dashboard_stats(current_user)
+    return jsonify({
+        "daily_stats": data["daily_stats"],
+        "monthly_stats": data["monthly_stats"],
+        "pending_pickups": [p.to_dict() for p in data["pending_pickups"]],
+        "accepted_pickups": [p.to_dict() for p in data["accepted_pickups"]],
+        "completed_pickups": [p.to_dict() for p in data["completed_pickups"]],
+    }), 200
+
+
+@api_bp.route("/staff/tasks/<int:pickup_id>/status", methods=["POST"])
+@staff_only_required
+def api_staff_update_task_status(pickup_id):
+    """Staff updates status (accepted, in_progress, completed) of an assigned pickup."""
+    payload = request.get_json(silent=True) or request.form
+    new_status = (payload.get("status") or "").strip().lower()
+    try:
+        req = PickupService.update_staff_status(
+            current_user,
+            pickup_id,
+            new_status,
+            actual_weight=payload.get("actual_weight_kg"),
+            notes=payload.get("completion_notes"),
+            photo_file=request.files.get("completion_photo"),
+        )
+        return jsonify({"success": True, "pickup": req.to_dict()}), 200
+    except PermissionError as pe:
+        return jsonify({"error": str(pe)}), 403
+    except ValueError as ve:
+        return jsonify({"error": str(ve)}), 400
+
+
+@api_bp.route("/notifications", methods=["GET"])
+@login_required
+def api_user_notifications():
+    """Authenticated user's own notifications."""
+    items = Notification.query.filter_by(user_id=current_user.id).order_by(Notification.created_at.desc()).limit(30).all()
+    return jsonify({
+        "unread_count": sum(1 for n in items if not n.is_read),
+        "notifications": [n.to_dict() for n in items],
+    }), 200
+
+
+@api_bp.route("/notifications/read-all", methods=["POST"])
+@login_required
+def api_notifications_read_all():
+    """Mark all notifications for the current user as read."""
+    Notification.query.filter_by(user_id=current_user.id, is_read=False).update({"is_read": True})
+    db.session.commit()
+    return jsonify({"success": True}), 200

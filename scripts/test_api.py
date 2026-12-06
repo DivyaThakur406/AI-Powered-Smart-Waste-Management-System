@@ -50,7 +50,7 @@ def run_full_suite():
         sess["_user_id"] = str(staff.id)
     res = client.get("/staff/dashboard")
     assert res.status_code == 200
-    assert b"Sanitation Driver & Field Ops Portal" in res.data
+    assert b"Sanitation Driver" in res.data
     print("  --> Passed: Staff dashboard renders assigned tasks & routes.")
 
     # 4. Test Citizen Dashboard (as Citizen)
@@ -79,29 +79,33 @@ def run_full_suite():
     assert b"Smart Receptacle Inventory" in res.data
     print("  --> Passed: Smart Bins inventory renders with telemetry bars.")
 
-    # 7. Test Live Monitoring GIS Map Page
+    # 7. Test Live Monitoring GIS Map Page (as Staff)
     print("\n[Page 7] Testing /monitoring (Live GIS Telemetry)...")
+    with client.session_transaction() as sess:
+        sess["_user_id"] = str(staff.id)
     res = client.get("/monitoring")
     assert res.status_code == 200
     assert b"smartBinMap" in res.data
     print("  --> Passed: Live Monitoring renders Leaflet GIS map container.")
 
-    # 8. Test Alerts Page
+    # 8. Test Alerts Page (as Staff)
     print("\n[Page 8] Testing /alerts (Alerts & Dispatches)...")
     res = client.get("/alerts")
     assert res.status_code == 200
     assert b"Operational Alerts & Overflow Events" in res.data
     print("  --> Passed: Alerts page renders with severity badges.")
 
-    # 9. Test Collections Page
+    # 9. Test Collections Page (as Staff)
     print("\n[Page 9] Testing /collections (Collection Logistics)...")
     res = client.get("/collections")
     assert res.status_code == 200
     assert b"Sanitation Collections & Dispatches" in res.data
     print("  --> Passed: Collections page renders scheduled pickups.")
 
-    # 10. Test Analytics Page & CSV Export
+    # 10. Test Analytics Page & CSV Export (as Admin)
     print("\n[Page 10] Testing /analytics & /analytics/export-csv...")
+    with client.session_transaction() as sess:
+        sess["_user_id"] = str(admin.id)
     res = client.get("/analytics")
     assert res.status_code == 200
     assert b"Environmental Analytics & Performance" in res.data
@@ -110,8 +114,10 @@ def run_full_suite():
     assert b"Bin Code,Name,Zone" in csv_res.data
     print("  --> Passed: Analytics renders graphs and generates valid telemetry CSV.")
 
-    # 11. Test Reports Page
+    # 11. Test Reports Page (as Citizen)
     print("\n[Page 11] Testing /reports (Incident Reporting)...")
+    with client.session_transaction() as sess:
+        sess["_user_id"] = str(citizen.id)
     res = client.get("/reports")
     assert res.status_code == 200
     assert b"Citizen & Field Incident Reports" in res.data

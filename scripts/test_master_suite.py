@@ -600,21 +600,26 @@ def run_master_test_suite():
         assert resp.status_code == 200, f"Route {r} failed with status {resp.status_code}"
         assert b"viewport" in resp.data, f"Route {r} missing responsive viewport meta tag"
 
-    # Protected views (authenticated as admin)
-    protected_routes = [
-        "/admin/dashboard", "/staff/dashboard", "/citizen/dashboard",
-        "/scanner", "/bins", "/monitoring", "/alerts", "/collections", "/analytics",
-        "/reports", "/users", "/settings"
+    # Protected views (tested under their respective authorized roles)
+    role_route_map = [
+        (admin_id, [
+            "/admin/dashboard", "/admin/audit-logs", "/scanner", "/bins",
+            "/monitoring", "/alerts", "/collections", "/analytics",
+            "/reports", "/users", "/settings", "/notifications"
+        ]),
+        (staff_id, ["/staff/dashboard", "/collections", "/bins", "/monitoring", "/alerts", "/notifications"]),
+        (new_cit_id, ["/citizen/dashboard", "/scanner", "/bins", "/reports", "/notifications"]),
     ]
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(admin_id)
 
-    for r in protected_routes:
-        resp = client.get(r)
-        assert resp.status_code == 200, f"Route {r} failed with status {resp.status_code}"
-        assert b"viewport" in resp.data, f"Route {r} missing responsive viewport meta tag"
+    for uid, routes in role_route_map:
+        with client.session_transaction() as sess:
+            sess["_user_id"] = str(uid)
+        for r in routes:
+            resp = client.get(r)
+            assert resp.status_code == 200, f"Route {r} failed with status {resp.status_code}"
+            assert b"viewport" in resp.data, f"Route {r} missing responsive viewport meta tag"
     results["21_frontend_responsive"] = "PASSED"
-    print("  --> Passed: All 14 views render with HTTP 200 and include responsive viewport tags.")
+    print("  --> Passed: All role-specific views render with HTTP 200 and include responsive viewport tags.")
 
     # -------------------------------------------------------------------------
     # TEST 22: Production Startup Configuration

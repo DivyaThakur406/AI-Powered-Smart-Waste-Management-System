@@ -3,9 +3,9 @@ import hmac
 import secrets
 import logging
 from flask import Flask, jsonify, request, session, render_template, abort
-from flask_login import LoginManager
+from flask_login import LoginManager, current_user
 from config import config_by_name
-from app.models import db, User, Alert
+from app.models import db, User, Alert, Notification
 
 login_manager = LoginManager()
 login_manager.login_view = "auth.login"
@@ -69,6 +69,7 @@ def create_app(config_name: str = None) -> Flask:
         app.config.get("UPLOAD_FOLDER"),
         app.config.get("CLASSIFICATION_UPLOADS"),
         app.config.get("REPORT_UPLOADS"),
+        app.config.get("COLLECTION_UPLOADS"),
     ]
     for directory in upload_dirs:
         if directory:
@@ -76,6 +77,11 @@ def create_app(config_name: str = None) -> Flask:
 
     # Initialize database
     db.init_app(app)
+    with app.app_context():
+        try:
+            db.create_all()
+        except Exception:
+            pass
 
     # Initialize authentication manager
     login_manager.init_app(app)
@@ -112,9 +118,18 @@ def create_app(config_name: str = None) -> Flask:
             open_alerts_count = Alert.query.filter(Alert.status.in_(["open", "acknowledged"])).count()
         except Exception:
             open_alerts_count = 0
+        try:
+            unread_notifications_count = (
+                Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
+                if current_user.is_authenticated
+                else 0
+            )
+        except Exception:
+            unread_notifications_count = 0
         return {
             "current_year": 2026,
             "open_alerts_count": open_alerts_count,
+            "unread_notifications_count": unread_notifications_count,
         }
 
     # Register blueprints

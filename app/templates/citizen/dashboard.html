@@ -2,57 +2,105 @@
 
 {% block content %}
 <!-- =========================================================================
-     CITIZEN ECO PORTAL
+     CITIZEN ECO PORTAL (Simple, Attractive & Citizen-Focused)
      ========================================================================= -->
 
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
   <div>
     <h3 class="fw-bold mb-1">Citizen Eco Dashboard</h3>
-    <p class="text-muted small mb-0">Use AI vision to identify waste streams, locate nearby clean receptacles, and report municipal issues.</p>
+    <p class="text-muted small mb-0">Classify waste with AI, schedule doorstep pickups, track your recycling impact, and report neighborhood issues.</p>
   </div>
-  <div class="d-flex gap-2">
-    <a href="{{ url_for('views.reports') }}" class="btn btn-surface">
-      <i class="bi bi-flag text-danger"></i> Report Overflow
-    </a>
+  <div class="d-flex gap-2 flex-wrap">
     <a href="{{ url_for('views.waste_classifier') }}" class="btn btn-emerald">
       <i class="bi bi-camera"></i> Full AI Scanner
+    </a>
+    <a href="{{ url_for('views.settings') }}" class="btn btn-surface">
+      <i class="bi bi-person-circle text-emerald-400"></i> My Profile
     </a>
   </div>
 </div>
 
-<!-- Main Row: Quick AI Scanner Widget & Disposal Guidelines -->
+<!-- 1. Personal Profile & Environmental Contribution -->
 <div class="row g-3 mb-4">
-  
-  <!-- AI Scanner Widget -->
+  <div class="col-lg-4">
+    <div class="eco-card h-100" style="border-color: rgba(16, 185, 129, 0.35);">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="user-avatar-sm" style="width: 48px; height: 48px; font-size: 1.25rem;">
+          {{ current_user.full_name[:1].upper() if current_user.full_name else 'C' }}
+        </div>
+        <div>
+          <h5 class="fw-bold mb-0">{{ current_user.full_name }}</h5>
+          <small class="text-emerald-400">@{{ current_user.username }} &bull; Citizen Member</small>
+        </div>
+      </div>
+      <div class="small text-muted mb-2"><i class="bi bi-envelope me-1"></i> {{ current_user.email }}</div>
+      <div class="small text-muted mb-3"><i class="bi bi-geo-alt me-1"></i> Zone: {{ current_user.zone.name if current_user.zone else 'Not set' }}</div>
+      <div class="d-flex justify-content-between align-items-center pt-2 border-top border-secondary border-opacity-25">
+        <span class="badge bg-success bg-opacity-25 text-emerald-400 px-3 py-2"><i class="bi bi-award me-1"></i> {{ data.eco_points }} Eco Points</span>
+        <a href="{{ url_for('views.settings') }}" class="small text-emerald-400 text-decoration-none">Edit Profile &rarr;</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="row g-3 h-100">
+      <div class="col-sm-4">
+        <div class="kpi-card h-100">
+          <div class="kpi-icon-box kpi-icon-emerald"><i class="bi bi-camera-fill"></i></div>
+          <div>
+            <div class="kpi-value text-emerald-400">{{ data.total_scans }}</div>
+            <div class="kpi-label">Waste Items Scanned</div>
+            <small class="text-muted">{{ data.recyclable_scans }} recyclable &bull; {{ data.organic_scans }} organic</small>
+          </div>
+        </div>
+      </div>
+      <div class="col-sm-4">
+        <div class="kpi-card h-100">
+          <div class="kpi-icon-box kpi-icon-blue"><i class="bi bi-recycle"></i></div>
+          <div>
+            <div class="kpi-value text-info">{{ data.diverted_kg }} <small class="fs-6">kg</small></div>
+            <div class="kpi-label">Waste Diverted</div>
+            <small class="text-muted">Kept out of landfill</small>
+          </div>
+        </div>
+      </div>
+      <div class="col-sm-4">
+        <div class="kpi-card h-100">
+          <div class="kpi-icon-box kpi-icon-amber"><i class="bi bi-cloud-check-fill"></i></div>
+          <div>
+            <div class="kpi-value text-warning">{{ data.co2_saved_kg }} <small class="fs-6">kg</small></div>
+            <div class="kpi-label">CO&#8322; Emissions Saved</div>
+            <small class="text-muted">Environmental contribution</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. AI Waste Scanner & Disposal Recommendations -->
+<div class="row g-3 mb-4">
   <div class="col-lg-5">
-    <div class="eco-card">
+    <div class="eco-card h-100">
       <div class="eco-card-header">
-        <h5 class="eco-card-title">
-          <i class="bi bi-camera-fill text-emerald-400"></i> Quick AI Waste Scanner
-        </h5>
+        <h5 class="eco-card-title"><i class="bi bi-camera-fill text-emerald-400"></i> Quick AI Waste Scanner</h5>
         <span class="badge bg-surface text-muted">Computer Vision</span>
       </div>
-
       <form method="POST" action="{{ url_for('views.waste_classifier') }}" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="upload-dropzone mb-3">
           <input type="file" name="image" id="wasteImageInput" accept="image/*" class="d-none" required>
-          <div class="dropzone-icon">
-            <i class="bi bi-cloud-arrow-up"></i>
-          </div>
-          <h6 class="fw-bold mb-1">Tap to select or drop waste photo</h6>
-          <p class="text-muted small mb-2">Upload any photo of fruit peels, plastic bottles, packaging, or e-waste</p>
+          <div class="dropzone-icon"><i class="bi bi-cloud-arrow-up"></i></div>
+          <h6 class="fw-bold mb-1">Upload waste photo for AI classification</h6>
+          <p class="text-muted small mb-2">Get predicted category, confidence score &amp; disposal bin guidance</p>
           <span class="btn btn-sm btn-surface"><i class="bi bi-camera"></i> Browse File</span>
         </div>
-
         <div id="uploadPreviewBox" class="mb-3 d-none text-center">
-          <img id="uploadPreviewImg" src="" alt="Waste Preview" class="rounded img-fluid border border-secondary border-opacity-25" style="max-height: 180px;">
+          <img id="uploadPreviewImg" src="" alt="Waste Preview" class="rounded img-fluid border border-secondary border-opacity-25" style="max-height: 160px;">
         </div>
-
         <div class="mb-3">
-          <input type="text" name="notes" class="form-control-custom" placeholder="Optional notes (e.g. found at campus food court)">
+          <input type="text" name="notes" class="form-control-custom" placeholder="Optional item notes">
         </div>
-
         <button type="submit" class="btn btn-emerald w-100 py-2 justify-content-center">
           <i class="bi bi-cpu"></i> Classify with AI Engine
         </button>
@@ -60,70 +108,51 @@
     </div>
   </div>
 
-  <!-- Segregation & Disposal Guidance Guide -->
   <div class="col-lg-7">
-    <div class="eco-card">
+    <div class="eco-card h-100">
       <div class="eco-card-header">
-        <h5 class="eco-card-title">
-          <i class="bi bi-info-circle text-info"></i> Municipal Waste Stream Guidance
-        </h5>
-        <span class="badge bg-surface text-muted">Standards</span>
+        <h5 class="eco-card-title"><i class="bi bi-info-circle text-info"></i> Waste Disposal Recommendations</h5>
+        <span class="badge bg-surface text-muted">Municipal Guide</span>
       </div>
-
       <div class="row g-2">
-        <!-- Organic -->
         <div class="col-sm-6">
           <div class="p-3 rounded h-100" style="background-color: var(--bg-surface); border-left: 4px solid var(--color-organic);">
             <div class="d-flex align-items-center gap-2 mb-1">
               <i class="bi bi-apple fs-5 text-emerald-400"></i>
               <strong class="text-emerald-400">Green Bin: Organic</strong>
             </div>
-            <p class="small text-muted mb-2">Vegetable peels, food leftovers, coffee grounds, garden clippings.</p>
-            <div class="small text-secondary">
-              <i class="bi bi-hourglass-split"></i> 2-6 weeks to compost
-            </div>
+            <p class="small text-muted mb-1">Food scraps, fruit peels, coffee grounds, yard clippings.</p>
+            <small class="text-secondary"><i class="bi bi-hourglass-split"></i> Composts in 2-6 weeks</small>
           </div>
         </div>
-
-        <!-- Recyclable -->
         <div class="col-sm-6">
           <div class="p-3 rounded h-100" style="background-color: var(--bg-surface); border-left: 4px solid var(--color-recyclable);">
             <div class="d-flex align-items-center gap-2 mb-1">
               <i class="bi bi-recycle fs-5 text-info"></i>
               <strong class="text-info">Blue Bin: Recyclable</strong>
             </div>
-            <p class="small text-muted mb-2">Plastic bottles, cardboard cartons, clean tin cans, glass bottles.</p>
-            <div class="small text-secondary">
-              <i class="bi bi-arrow-repeat"></i> Rinse before binned
-            </div>
+            <p class="small text-muted mb-1">Plastic bottles, cardboard, glass jars, aluminum &amp; tin cans.</p>
+            <small class="text-secondary"><i class="bi bi-arrow-repeat"></i> Rinse &amp; dry before binning</small>
           </div>
         </div>
-
-        <!-- Hazardous / E-Waste -->
         <div class="col-sm-6">
           <div class="p-3 rounded h-100" style="background-color: var(--bg-surface); border-left: 4px solid var(--color-hazardous);">
             <div class="d-flex align-items-center gap-2 mb-1">
               <i class="bi bi-exclamation-octagon fs-5 text-danger"></i>
               <strong class="text-danger">Red Bin: Hazardous / E-Waste</strong>
             </div>
-            <p class="small text-muted mb-2">Batteries, fluorescent bulbs, electronic parts, aerosol spray cans.</p>
-            <div class="small text-secondary">
-              <i class="bi bi-shield-exclamation"></i> Deliver to kiosk
-            </div>
+            <p class="small text-muted mb-1">Batteries, CFL bulbs, electronics, aerosol cans, chemicals.</p>
+            <small class="text-secondary"><i class="bi bi-shield-exclamation"></i> Schedule special pickup</small>
           </div>
         </div>
-
-        <!-- General Trash -->
         <div class="col-sm-6">
           <div class="p-3 rounded h-100" style="background-color: var(--bg-surface); border-left: 4px solid var(--color-general);">
             <div class="d-flex align-items-center gap-2 mb-1">
               <i class="bi bi-trash fs-5 text-secondary"></i>
               <strong class="text-light">Gray Bin: General Waste</strong>
             </div>
-            <p class="small text-muted mb-2">Multi-layer foil packaging, styrofoam, sanitizing wipes, ceramics.</p>
-            <div class="small text-secondary">
-              <i class="bi bi-box"></i> Non-recyclable landfill
-            </div>
+            <p class="small text-muted mb-1">Styrofoam, multi-layer foil wrappers, ceramics, wipes.</p>
+            <small class="text-secondary"><i class="bi bi-box"></i> Sealed general disposal</small>
           </div>
         </div>
       </div>
@@ -131,19 +160,128 @@
   </div>
 </div>
 
-<!-- Secondary Row: Classification History & Nearby Bins -->
-<div class="row g-3">
-  
-  <!-- Citizen's Recent Classifications -->
-  <div class="col-lg-6">
-    <div class="eco-card">
+<!-- 3. Schedule Waste Collection & Track Requests / History -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="eco-card h-100">
       <div class="eco-card-header">
-        <h5 class="eco-card-title">
-          <i class="bi bi-clock-history text-emerald-400"></i> Your AI Classification History
-        </h5>
-        <span class="badge bg-surface text-muted">{{ data.total_scans }} Recorded</span>
+        <h5 class="eco-card-title"><i class="bi bi-calendar-plus text-emerald-400"></i> Schedule Waste Collection</h5>
+        <span class="badge bg-success bg-opacity-25 text-emerald-400">Doorstep Pickup</span>
       </div>
+      <form method="POST" action="{{ url_for('views.citizen_create_pickup') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row g-2 mb-2">
+          <div class="col-sm-6">
+            <label class="form-label-custom">Waste Category *</label>
+            <select name="waste_category" class="form-control-custom" required>
+              <option value="recyclable">Recyclable (Plastic/Paper/Metal)</option>
+              <option value="organic">Organic / Garden Waste</option>
+              <option value="e_waste">E-Waste / Electronics</option>
+              <option value="hazardous">Hazardous Waste</option>
+              <option value="general">General Bulk Waste</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label-custom">Estimated Weight (kg) *</label>
+            <input type="number" step="0.5" min="0.5" max="1000" name="estimated_weight_kg" class="form-control-custom" value="5.0" required>
+          </div>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-sm-6">
+            <label class="form-label-custom">Municipal Zone</label>
+            <select name="zone_id" class="form-control-custom">
+              <option value="">-- Select Zone --</option>
+              {% for z in data.zones %}
+              <option value="{{ z.id }}" {% if current_user.zone_id == z.id %}selected{% endif %}>{{ z.name }} ({{ z.city }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label-custom">Preferred Date &amp; Time *</label>
+            <input type="datetime-local" name="preferred_date" class="form-control-custom" required>
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label-custom">Pickup Street Address *</label>
+          <input type="text" name="address" class="form-control-custom" placeholder="House / Apartment No., Street, Landmark" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label-custom">Notes for Collector</label>
+          <input type="text" name="notes" class="form-control-custom" placeholder="Gate code, bag count, etc.">
+        </div>
+        <button type="submit" class="btn btn-emerald w-100 justify-content-center">
+          <i class="bi bi-truck"></i> Request Waste Pickup
+        </button>
+      </form>
+    </div>
+  </div>
 
+  <div class="col-lg-7">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-list-check text-info"></i> My Collection Requests &amp; History</h5>
+        <span class="badge bg-surface text-muted">{{ data.my_pickups|length }} Total</span>
+      </div>
+      <div class="table-custom-wrapper">
+        <table class="table-custom">
+          <thead>
+            <tr>
+              <th>Request</th>
+              <th>Category &amp; Address</th>
+              <th>Assigned Staff</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in data.my_pickups %}
+            <tr>
+              <td>
+                <strong>{{ p.request_code }}</strong>
+                <br><small class="text-muted">{{ p.preferred_date.strftime('%d %b, %H:%M') }}</small>
+              </td>
+              <td>
+                <span class="badge bg-surface text-capitalize">{{ p.waste_category }}</span>
+                <small class="text-muted">({{ p.actual_weight_kg or p.estimated_weight_kg }} kg)</small>
+                <div class="small text-muted text-truncate" style="max-width: 180px;">{{ p.address }}</div>
+              </td>
+              <td><small>{{ p.staff.full_name if p.staff else 'Awaiting Dispatch' }}</small></td>
+              <td>
+                <span class="badge {% if p.status == 'completed' %}bg-success{% elif p.status == 'cancelled' %}bg-secondary{% elif p.status in ['assigned', 'accepted', 'in_progress'] %}bg-primary{% else %}bg-warning text-dark{% endif %} text-uppercase">
+                  {{ p.status }}
+                </span>
+              </td>
+              <td>
+                {% if p.can_cancel %}
+                <form method="POST" action="{{ url_for('views.citizen_cancel_pickup', pickup_id=p.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">Cancel</button>
+                </form>
+                {% else %}
+                <small class="text-muted">-</small>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="text-center py-4 text-muted">No pickup requests scheduled yet. Use the form on the left to book one!</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 4. Classification History, Complaints & Notifications -->
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-clock-history text-emerald-400"></i> AI Classification History</h5>
+        <span class="badge bg-surface text-muted">{{ data.total_scans }} Scans</span>
+      </div>
       <div class="table-custom-wrapper">
         <table class="table-custom">
           <thead>
@@ -156,75 +294,14 @@
           </thead>
           <tbody>
             {% for scan in data.user_scans %}
-              <tr>
-                <td><small>{{ scan.created_at.strftime('%d %b, %H:%M') }}</small></td>
-                <td>
-                  <span class="badge {% if scan.predicted_category == 'organic' %}bg-success{% elif scan.predicted_category in ['recyclable', 'plastic', 'paper', 'cardboard', 'glass', 'metal'] %}bg-primary{% elif scan.predicted_category == 'hazardous' %}bg-danger{% else %}bg-secondary{% endif %} text-capitalize">
-                    {{ scan.predicted_category }}
-                  </span>
-                </td>
-                <td><strong>{{ (scan.confidence_score * 100)|round(1) }}%</strong></td>
-                <td><small class="text-muted">{{ scan.recommended_bin_type }}</small></td>
-              </tr>
-            {% else %}
-              <tr>
-                <td colspan="4" class="text-center py-4 text-muted">
-                  <i class="bi bi-camera fs-3 d-block mb-2"></i>
-                  You haven't scanned any waste yet. Upload your first photo above!
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- Nearby Smart Bins -->
-  <div class="col-lg-6">
-    <div class="eco-card">
-      <div class="eco-card-header">
-        <h5 class="eco-card-title">
-          <i class="bi bi-geo-alt-fill text-primary"></i> Nearby Smart Bins
-        </h5>
-        <a href="{{ url_for('views.bins') }}" class="btn btn-sm btn-surface py-1">View Full Map</a>
-      </div>
-
-      <div class="table-custom-wrapper">
-        <table class="table-custom">
-          <thead>
             <tr>
-              <th>Bin Code</th>
-              <th>Stream</th>
-              <th>Location</th>
-              <th>Status</th>
-              <th>Fill Level</th>
+              <td><small>{{ scan.created_at.strftime('%d %b, %H:%M') }}</small></td>
+              <td><span class="badge bg-primary text-capitalize">{{ scan.predicted_category }}</span></td>
+              <td><strong>{{ (scan.confidence_score * 100)|round(1) }}%</strong></td>
+              <td><small class="text-muted">{{ scan.recommended_bin_type }}</small></td>
             </tr>
-          </thead>
-          <tbody>
-            {% for b in data.nearby_bins %}
-              <tr>
-                <td><strong>{{ b.bin_code }}</strong></td>
-                <td>
-                  <span class="badge text-capitalize" style="background-color: {{ b.waste_type_color }}22; color: {{ b.waste_type_color }}; border: 1px solid {{ b.waste_type_color }}44;">
-                    {{ b.waste_type }}
-                  </span>
-                </td>
-                <td><small class="text-muted">{{ b.address or b.name }}</small></td>
-                <td>
-                  <span class="badge {% if b.current_fill_level >= 85 %}badge-overflow{% elif b.current_fill_level >= 70 %}badge-near-full{% else %}badge-normal{% endif %}">
-                    {{ b.status }}
-                  </span>
-                </td>
-                <td>
-                  <div class="d-flex align-items-center gap-2">
-                    <div class="fill-progress-track flex-grow-1" style="min-width: 60px;">
-                      <div class="fill-progress-bar {% if b.current_fill_level >= 85 %}bar-overflow{% elif b.current_fill_level >= 70 %}bar-near-full{% else %}bar-normal{% endif %}" style="width: {{ b.current_fill_level }}%;"></div>
-                    </div>
-                    <small>{{ b.current_fill_level }}%</small>
-                  </div>
-                </td>
-              </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-4 text-muted">No AI scans recorded yet.</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -232,5 +309,53 @@
     </div>
   </div>
 
+  <div class="col-lg-6">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-flag-fill text-danger"></i> Submit Complaint &amp; Recent Alerts</h5>
+        <a href="{{ url_for('views.reports') }}" class="btn btn-sm btn-surface py-1">All Complaints</a>
+      </div>
+      <form method="POST" action="{{ url_for('views.create_report') }}" class="mb-3 p-3 rounded" style="background: var(--bg-surface);">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row g-2 mb-2">
+          <div class="col-sm-6">
+            <select name="report_type" class="form-control-custom" required>
+              <option value="overflow">Overflowing Bin</option>
+              <option value="missed_pickup">Missed Pickup</option>
+              <option value="illegal_dumping">Illegal Dumping</option>
+              <option value="damage">Damaged Receptacle</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <select name="zone_id" class="form-control-custom">
+              <option value="">Select Zone (Optional)</option>
+              {% for z in data.zones %}
+              <option value="{{ z.id }}">{{ z.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="input-group">
+          <input type="text" name="description" class="form-control-custom" placeholder="Describe the issue and location..." required>
+          <button type="submit" class="btn btn-danger">Submit Complaint</button>
+        </div>
+      </form>
+
+      <h6 class="small text-muted text-uppercase fw-bold mb-2">Recent Notifications</h6>
+      <div class="list-group list-group-flush bg-transparent">
+        {% for n in data.my_notifications[:4] %}
+        <div class="list-group-item bg-transparent text-white px-0 py-2 border-secondary border-opacity-10">
+          <div class="d-flex justify-content-between">
+            <strong class="small text-emerald-400">{{ n.title }}</strong>
+            <small class="text-muted">{{ n.created_at.strftime('%d %b %H:%M') }}</small>
+          </div>
+          <small class="text-muted">{{ n.message }}</small>
+        </div>
+        {% else %}
+        <div class="small text-muted py-2">No new notifications.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
 </div>
 {% endblock %}

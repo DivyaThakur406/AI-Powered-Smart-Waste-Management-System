@@ -11,16 +11,59 @@
     <h3 class="fw-bold mb-1">Municipal Waste Operations Hub</h3>
     <p class="text-muted small mb-0">Real-time IoT telemetry, AI segregation logs, and automated overflow dispatches.</p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex gap-2 flex-wrap">
     <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="btn btn-surface" title="Simulate real-time ultrasonic sensor drift">
         <i class="bi bi-broadcast text-emerald-400"></i> Simulate Sensor Telemetry
       </button>
     </form>
+    <a href="{{ url_for('views.user_management') }}" class="btn btn-surface">
+      <i class="bi bi-person-plus text-info"></i> Manage Users &amp; Staff
+    </a>
     <a href="{{ url_for('views.bins') }}" class="btn btn-emerald">
       <i class="bi bi-plus-circle"></i> Add Smart Bin
     </a>
+  </div>
+</div>
+
+<!-- 0. Municipal Governance & Workforce KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-xl-3 col-md-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-emerald"><i class="bi bi-people-fill"></i></div>
+      <div>
+        <div class="kpi-value text-emerald-400">{{ stats.total_citizens }}</div>
+        <div class="kpi-label">Registered Citizens</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-3 col-md-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-blue"><i class="bi bi-truck"></i></div>
+      <div>
+        <div class="kpi-value text-info">{{ stats.total_active_staff }}</div>
+        <div class="kpi-label">Active Sanitation Staff</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-3 col-md-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-amber"><i class="bi bi-recycle"></i></div>
+      <div>
+        <div class="kpi-value text-warning">{{ stats.total_waste_collected_kg }} <small class="fs-6">kg</small></div>
+        <div class="kpi-label">Total Waste Collected</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-3 col-md-6">
+    <div class="kpi-card">
+      <div class="kpi-icon-box kpi-icon-red"><i class="bi bi-clipboard-data"></i></div>
+      <div>
+        <div class="kpi-value text-white">{{ stats.pending_pickups_count }} / {{ stats.assigned_pickups_count }} / {{ stats.completed_pickups_count }}</div>
+        <div class="kpi-label">Pickups: Pend / Asgn / Done</div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -319,6 +362,148 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+</div>
+
+<!-- 5. Citizen Collection Requests & Staff Assignment -->
+<div class="eco-card mt-4">
+  <div class="eco-card-header">
+    <h5 class="eco-card-title">
+      <i class="bi bi-clipboard2-check text-info"></i> Collection Request Monitoring &amp; Staff Assignment
+    </h5>
+    <div class="d-flex gap-2 flex-wrap">
+      <span class="badge bg-warning text-dark">Pending: {{ stats.pending_pickups_count }}</span>
+      <span class="badge bg-primary">Assigned/Active: {{ stats.assigned_pickups_count }}</span>
+      <span class="badge bg-success">Completed: {{ stats.completed_pickups_count }}</span>
+    </div>
+  </div>
+
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Request ID</th>
+          <th>Citizen</th>
+          <th>Category &amp; Est.</th>
+          <th>Pickup Address</th>
+          <th>Status</th>
+          <th>Assigned Staff / Dispatch</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in stats.all_pickups %}
+        <tr>
+          <td><strong>{{ p.request_code }}</strong><br><small class="text-muted">{{ p.preferred_date.strftime('%d %b, %H:%M') }}</small></td>
+          <td>{{ p.citizen.full_name if p.citizen else 'Citizen' }}</td>
+          <td><span class="badge bg-surface text-capitalize">{{ p.waste_category }}</span> <small class="text-muted">~{{ p.estimated_weight_kg }} kg</small></td>
+          <td><small class="text-muted">{{ p.address }}</small></td>
+          <td>
+            <span class="badge {% if p.status == 'completed' %}bg-success{% elif p.status == 'cancelled' %}bg-secondary{% elif p.status in ['assigned', 'accepted', 'in_progress'] %}bg-primary{% else %}bg-warning text-dark{% endif %} text-uppercase">
+              {{ p.status }}
+            </span>
+          </td>
+          <td>
+            {% if p.status in ['pending', 'assigned'] %}
+            <form method="POST" action="{{ url_for('views.admin_assign_pickup', pickup_id=p.id) }}" class="d-flex gap-1 align-items-center">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <select name="staff_id" class="form-select form-select-sm bg-surface text-white border-secondary border-opacity-25" style="min-width: 140px;" required>
+                <option value="">-- Select Staff --</option>
+                {% for s in stats.staff_members %}
+                <option value="{{ s.id }}" {% if p.staff_id == s.id %}selected{% endif %}>{{ s.full_name }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-sm btn-emerald">Assign</button>
+            </form>
+            {% else %}
+            <small class="text-muted">{{ p.staff.full_name if p.staff else 'Unassigned' }}</small>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="text-center py-4 text-muted">No citizen collection requests scheduled yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 6. Complaint Management & Audit Logs -->
+<div class="row g-3 mt-2">
+  <div class="col-lg-7">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-flag-fill text-danger"></i> Citizen Complaint Management</h5>
+        <a href="{{ url_for('views.reports') }}" class="btn btn-sm btn-surface py-1">All Complaints</a>
+      </div>
+      <div class="table-custom-wrapper">
+        <table class="table-custom">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Citizen</th>
+              <th>Type &amp; Details</th>
+              <th>Status</th>
+              <th>Update</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rep in stats.recent_complaints %}
+            <tr>
+              <td><strong>#{{ rep.id }}</strong></td>
+              <td><small>{{ rep.user.full_name if rep.user else 'Citizen' }}</small></td>
+              <td>
+                <span class="badge bg-surface text-capitalize">{{ rep.report_type.replace('_', ' ') }}</span>
+                <div class="small text-muted text-truncate" style="max-width: 200px;">{{ rep.description }}</div>
+              </td>
+              <td>
+                <span class="badge {% if rep.status == 'resolved' %}bg-success{% elif rep.status == 'investigating' %}bg-info text-dark{% elif rep.status == 'dismissed' %}bg-secondary{% else %}bg-warning text-dark{% endif %} text-uppercase">
+                  {{ rep.status }}
+                </span>
+              </td>
+              <td>
+                <form method="POST" action="{{ url_for('views.update_report_status', report_id=rep.id) }}" class="d-flex gap-1">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <select name="status" class="form-select form-select-sm bg-surface text-white border-secondary border-opacity-25">
+                    <option value="pending" {% if rep.status == 'pending' %}selected{% endif %}>Pending</option>
+                    <option value="investigating" {% if rep.status == 'investigating' %}selected{% endif %}>Investigating</option>
+                    <option value="resolved" {% if rep.status == 'resolved' %}selected{% endif %}>Resolved</option>
+                    <option value="dismissed" {% if rep.status == 'dismissed' %}selected{% endif %}>Dismissed</option>
+                  </select>
+                  <button type="submit" class="btn btn-sm btn-surface">Save</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-3 text-muted">No complaints filed.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-journal-check text-warning"></i> Recent Audit Logs</h5>
+        <a href="{{ url_for('views.admin_audit_logs') }}" class="btn btn-sm btn-surface py-1">Full Audit Log</a>
+      </div>
+      <div class="list-group list-group-flush bg-transparent">
+        {% for log in stats.recent_audit_logs %}
+        <div class="list-group-item bg-transparent text-white px-0 py-2 border-secondary border-opacity-10">
+          <div class="d-flex justify-content-between align-items-center">
+            <span><strong class="text-emerald-400">@{{ log.actor_username }}</strong> <code class="small">{{ log.action }}</code></span>
+            <small class="text-muted">{{ log.created_at.strftime('%d %b %H:%M') }}</small>
+          </div>
+          {% if log.details %}<small class="text-muted d-block">{{ log.details }}</small>{% endif %}
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-muted">No audit events recorded yet.</div>
+        {% endfor %}
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}
