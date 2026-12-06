@@ -1,11 +1,63 @@
+import math
 import random
 from datetime import datetime
 from sqlalchemy.orm import joinedload
 from app.models import db, Bin, Zone, FillReading, Alert
 
 
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Compute great-circle distance in kilometers between two WGS84 coordinates."""
+    r = 6371.0
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
 class BinService:
-    """Operations for smart bin management, sensor telemetry, and automated threshold alerts."""
+    """Operations for smart bin management, zones, sensor telemetry, and automated threshold alerts."""
+
+    @staticmethod
+    def create_zone(data):
+        """Create a new Municipal Zone in the database with coordinate validation."""
+        name = (data.get("name") or "").strip()
+        code = (data.get("code") or "").strip().upper()
+        city = (data.get("city") or "").strip()
+        description = (data.get("description") or "").strip()
+
+        if len(name) < 2:
+            raise ValueError("Zone name must be at least 2 characters.")
+        if len(code) < 2 or len(code) > 20:
+            raise ValueError("Zone code must be between 2 and 20 characters (e.g. ZONE-NORTH).")
+        if not city:
+            raise ValueError("City / municipality name is required.")
+
+        if Zone.query.filter((Zone.name == name) | (Zone.code == code)).first():
+            raise ValueError(f"A municipal zone with name '{name}' or code '{code}' already exists.")
+
+        try:
+            center_lat = float(data["center_lat"])
+            center_lng = float(data["center_lng"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("Valid numeric center latitude and longitude are required for the zone.")
+
+        if not (-90.0 <= center_lat <= 90.0) or not (-180.0 <= center_lng <= 180.0):
+            raise ValueError("Zone center GPS coordinates are out of valid bounds (lat [-90, 90], lng [-180, 180]).")
+        if center_lat == 0.0 and center_lng == 0.0:
+            raise ValueError("Zone center coordinates cannot be (0.0, 0.0).")
+
+        zone = Zone(
+            name=name,
+            code=code,
+            city=city,
+            description=description or None,
+            center_lat=center_lat,
+            center_lng=center_lng,
+        )
+        db.session.add(zone)
+        db.session.commit()
+        return zone
 
     @staticmethod
     def get_all_bins(zone_id=None, waste_type=None, status=None, search=None):
@@ -30,35 +82,78 @@ class BinService:
 
     @staticmethod
     def create_bin(data):
-        """Register a new smart bin in a zone with domain bounds validation."""
-        bin_code = data.get("bin_code", "").strip().upper()
+        """Register a new smart bin in a zone with strict domain, GPS, and address validation."""
+        bin_code = (data.get("bin_code") or "").strip().upper()
         if not bin_code:
             raise ValueError("Bin code is required.")
         if Bin.query.filter_by(bin_code=bin_code).first():
             raise ValueError(f"Bin code '{bin_code}' is already registered.")
 
-        name = data.get("name", "").strip()
-        if not name:
-            raise ValueError("Bin display name is required.")
+        name = (data.get("name") or "").strip()
+        if len(name) < 2:
+            raise ValueError("Bin display name / landmark must be at least 2 characters.")
 
-        zone_id = int(data["zone_id"])
-        if not db.session.get(Zone, zone_id):
-            raise ValueError("Selected municipal zone does not exist.")
+        address = (data.get("address") or "").strip()
+        if len(address) < 4:
+            raise ValueError("A valid street address or landmark location (at least 4 characters) is required.")
 
-        waste_type = str(data.get("waste_type", "general")).lower().strip()
+        raw_zone_id = data.get("zone_id")
+        if raw_zone_id is None or str(raw_zone_id).strip() == "":
+            raise ValueError("Please select a valid Municipal Zone.")
+        try:
+            zone_id = int(raw_zone_id)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid Municipal Zone identifier.")
+
+        zone = db.session.get(Zone, zone_id)
+        if not zone:
+            raise ValueError("Selected Municipal Zone does not exist in the database.")
+
+        waste_type = str(data.get("waste_type", "")).lower().strip()
         if waste_type not in {"organic", "recyclable", "hazardous", "general"}:
             raise ValueError(f"Invalid waste stream type: '{waste_type}'.")
 
-        capacity = float(data.get("capacity_liters", 120.0))
+        try:
+            capacity = float(data.get("capacity_liters"))
+        except (TypeError, ValueError):
+            raise ValueError("Capacity (liters) must be a valid number.")
         if capacity <= 0 or capacity > 10000:
             raise ValueError("Capacity must be between 1 and 10,000 liters.")
 
-        fill_level = max(0.0, min(100.0, float(data.get("current_fill_level", 0.0))))
-        battery_level = max(0.0, min(100.0, float(data.get("battery_level", 100.0))))
-        latitude = float(data["latitude"])
-        longitude = float(data["longitude"])
+        try:
+            fill_val = float(data.get("current_fill_level", 0.0) or 0.0)
+            bat_val = float(data.get("battery_level", 100.0) or 100.0)
+        except (TypeError, ValueError):
+            raise ValueError("Fill level and battery level must be valid numbers.")
+        if not (0.0 <= fill_val <= 100.0):
+            raise ValueError("Initial fill level must be between 0% and 100%.")
+        if not (0.0 <= bat_val <= 100.0):
+            raise ValueError("Battery level must be between 0% and 100%.")
+
+        raw_lat = data.get("latitude")
+        raw_lng = data.get("longitude")
+        if raw_lat is None or raw_lng is None or str(raw_lat).strip() == "" or str(raw_lng).strip() == "":
+            raise ValueError("Explicit GPS latitude and longitude are required; default coordinates cannot be assumed.")
+        try:
+            latitude = float(raw_lat)
+            longitude = float(raw_lng)
+        except (TypeError, ValueError):
+            raise ValueError("GPS latitude and longitude must be valid decimal numbers.")
+
         if not (-90.0 <= latitude <= 90.0) or not (-180.0 <= longitude <= 180.0):
-            raise ValueError("GPS coordinates out of valid geographic bounds.")
+            raise ValueError("GPS coordinates out of valid geographic bounds (lat [-90, 90], lng [-180, 180]).")
+        if latitude == 0.0 and longitude == 0.0:
+            raise ValueError("GPS coordinates (0.0, 0.0) are not valid for a municipal bin placement.")
+
+        # Consistency check: verify entered GPS coordinates fall within 100 km of the selected Municipal Zone
+        if zone.center_lat is not None and zone.center_lng is not None:
+            dist_km = _haversine_km(latitude, longitude, zone.center_lat, zone.center_lng)
+            if dist_km > 100.0:
+                raise ValueError(
+                    f"GPS coordinates ({latitude:.4f}, {longitude:.4f}) are {dist_km:.1f} km away from "
+                    f"selected Municipal Zone '{zone.name}' (center: {zone.center_lat:.4f}, {zone.center_lng:.4f}). "
+                    f"Please verify the address/coordinates or create the matching Municipal Zone."
+                )
 
         new_bin = Bin(
             bin_code=bin_code,
@@ -66,11 +161,11 @@ class BinService:
             name=name,
             waste_type=waste_type,
             capacity_liters=capacity,
-            current_fill_level=fill_level,
-            battery_level=battery_level,
+            current_fill_level=fill_val,
+            battery_level=bat_val,
             latitude=latitude,
             longitude=longitude,
-            address=data.get("address", "").strip(),
+            address=address,
             status=data.get("status", "active"),
             last_reading_at=datetime.utcnow(),
         )

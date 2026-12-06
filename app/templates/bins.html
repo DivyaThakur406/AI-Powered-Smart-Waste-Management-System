@@ -10,7 +10,7 @@
     <h3 class="fw-bold mb-1">Smart Receptacle Inventory</h3>
     <p class="text-muted small mb-0">Ultrasonic telemetry monitoring, geo-tagged receptacles, and threshold alert configuration.</p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex gap-2 flex-wrap">
     {% if current_user.is_admin %}
       <form method="POST" action="{{ url_for('views.simulate_telemetry') }}" class="d-inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -18,6 +18,9 @@
           <i class="bi bi-broadcast text-emerald-400"></i> Simulate Telemetry Wave
         </button>
       </form>
+      <button type="button" class="btn btn-surface" data-bs-toggle="modal" data-bs-target="#newZoneModal">
+        <i class="bi bi-geo-alt text-info"></i> Add Municipal Zone
+      </button>
       <button type="button" class="btn btn-emerald" data-bs-toggle="modal" data-bs-target="#newBinModal">
         <i class="bi bi-plus-circle"></i> Register Smart Bin
       </button>
@@ -208,19 +211,35 @@
         <h5 class="modal-title fs-6"><i class="bi bi-plus-circle text-emerald-400 me-2"></i> Register New Smart Receptacle</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
-      <form method="POST" action="{{ url_for('views.create_bin') }}">
+      <form method="POST" action="{{ url_for('views.create_bin') }}" id="registerBinForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
+          {% if not zones %}
+            <div class="alert alert-warning d-flex justify-content-between align-items-center mb-3">
+              <div>
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <strong>No Municipal Zones Configured:</strong> Create at least one Municipal Zone before registering a Smart Receptacle.
+              </div>
+              <button type="button" class="btn btn-sm btn-emerald" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#newZoneModal">
+                + Add Zone
+              </button>
+            </div>
+          {% endif %}
+
           <div class="row g-3 mb-3">
             <div class="col-md-6">
               <label class="form-label-custom">Bin Code Identifier *</label>
-              <input type="text" name="bin_code" class="form-control-custom" placeholder="e.g. BIN-CBD-009" required>
+              <input type="text" name="bin_code" class="form-control-custom" placeholder="e.g. BIN-CBD-009" required maxlength="30">
             </div>
             <div class="col-md-6">
-              <label class="form-label-custom">Municipal Zone *</label>
-              <select name="zone_id" class="form-control-custom" required>
+              <label class="form-label-custom d-flex justify-content-between">
+                <span>Municipal Zone *</span>
+                <a href="#" class="text-info text-decoration-none small" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#newZoneModal">+ New Zone</a>
+              </label>
+              <select name="zone_id" id="binZoneSelect" class="form-control-custom" required>
+                <option value="">-- Select Municipal Zone --</option>
                 {% for z in zones %}
-                  <option value="{{ z.id }}">{{ z.name }}</option>
+                  <option value="{{ z.id }}" data-lat="{{ z.center_lat }}" data-lng="{{ z.center_lng }}" data-city="{{ z.city }}">{{ z.name }} ({{ z.code }})</option>
                 {% endfor %}
               </select>
             </div>
@@ -229,7 +248,7 @@
           <div class="row g-3 mb-3">
             <div class="col-md-8">
               <label class="form-label-custom">Display Name / Landmark *</label>
-              <input type="text" name="name" class="form-control-custom" placeholder="e.g. Library Plaza Entrance" required>
+              <input type="text" name="name" class="form-control-custom" placeholder="e.g. Library Plaza Entrance" required minlength="2" maxlength="100">
             </div>
             <div class="col-md-4">
               <label class="form-label-custom">Waste Stream *</label>
@@ -244,42 +263,154 @@
 
           <div class="row g-3 mb-3">
             <div class="col-md-4">
-              <label class="form-label-custom">Capacity (Liters)</label>
-              <input type="number" name="capacity_liters" class="form-control-custom" value="120" required>
+              <label class="form-label-custom">Capacity (Liters) *</label>
+              <input type="number" name="capacity_liters" class="form-control-custom" value="120" min="1" max="10000" required>
             </div>
             <div class="col-md-4">
               <label class="form-label-custom">Initial Fill Level (%)</label>
-              <input type="number" name="current_fill_level" class="form-control-custom" value="0" min="0" max="100">
+              <input type="number" step="0.1" name="current_fill_level" class="form-control-custom" value="0" min="0" max="100">
             </div>
             <div class="col-md-4">
               <label class="form-label-custom">Battery Level (%)</label>
-              <input type="number" name="battery_level" class="form-control-custom" value="100" min="0" max="100">
+              <input type="number" step="0.1" name="battery_level" class="form-control-custom" value="100" min="0" max="100">
             </div>
           </div>
 
-          <div class="row g-3 mb-3">
-            <div class="col-md-6">
-              <label class="form-label-custom">GPS Latitude *</label>
-              <input type="number" step="0.0001" name="latitude" class="form-control-custom" value="12.9716" required>
+          <div class="mb-3">
+            <label class="form-label-custom">Street Address / Location *</label>
+            <div class="input-group">
+              <input type="text" name="address" id="binAddressInput" class="form-control-custom" placeholder="Enter exact street address and city" required minlength="4" maxlength="255">
+              <button type="button" class="btn btn-surface" id="lookupGpsBtn" title="Look up matching GPS coordinates for this street address">
+                <i class="bi bi-search text-emerald-400"></i> Lookup GPS
+              </button>
             </div>
-            <div class="col-md-6">
-              <label class="form-label-custom">GPS Longitude *</label>
-              <input type="number" step="0.0001" name="longitude" class="form-control-custom" value="77.5946" required>
-            </div>
+            <div id="gpsLookupFeedback" class="small text-muted mt-1"></div>
           </div>
 
-          <div class="mb-2">
-            <label class="form-label-custom">Street Address</label>
-            <input type="text" name="address" class="form-control-custom" placeholder="Street address or municipal sector">
+          <div class="row g-3 mb-2">
+            <div class="col-md-5">
+              <label class="form-label-custom">GPS Latitude (-90 to 90) *</label>
+              <input type="number" step="any" min="-90" max="90" name="latitude" id="binLatInput" class="form-control-custom" placeholder="e.g. 28.6139" required>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label-custom">GPS Longitude (-180 to 180) *</label>
+              <input type="number" step="any" min="-180" max="180" name="longitude" id="binLngInput" class="form-control-custom" placeholder="e.g. 77.2090" required>
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+              <button type="button" class="btn btn-surface w-100" id="useZoneCenterBtn" title="Fill selected zone center coordinates">
+                <i class="bi bi-crosshair"></i> Zone
+              </button>
+            </div>
           </div>
         </div>
         <div class="modal-footer modal-footer-custom">
           <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-emerald"><i class="bi bi-check2"></i> Add Receptacle</button>
+          <button type="submit" class="btn btn-emerald" {% if not zones %}disabled{% endif %}><i class="bi bi-check2"></i> Add Receptacle</button>
         </div>
       </form>
     </div>
   </div>
 </div>
+
+<!-- Add Municipal Zone Modal (Admin) -->
+<div class="modal fade" id="newZoneModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modal-content-custom">
+      <div class="modal-header modal-header-custom">
+        <h5 class="modal-title fs-6"><i class="bi bi-geo-alt text-info me-2"></i> Configure Municipal Zone</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" action="{{ url_for('views.create_zone') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body p-4">
+          <div class="row g-3 mb-3">
+            <div class="col-md-7">
+              <label class="form-label-custom">Zone Name *</label>
+              <input type="text" name="name" class="form-control-custom" placeholder="e.g. North Campus Sector" required minlength="2" maxlength="100">
+            </div>
+            <div class="col-md-5">
+              <label class="form-label-custom">Zone Code *</label>
+              <input type="text" name="code" class="form-control-custom" placeholder="e.g. ZONE-NORTH" required minlength="2" maxlength="20">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label-custom">City / Municipality *</label>
+            <input type="text" name="city" class="form-control-custom" placeholder="e.g. New Delhi" required maxlength="100">
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label-custom">Center Latitude *</label>
+              <input type="number" step="any" min="-90" max="90" name="center_lat" class="form-control-custom" placeholder="e.g. 28.6139" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-custom">Center Longitude *</label>
+              <input type="number" step="any" min="-180" max="180" name="center_lng" class="form-control-custom" placeholder="e.g. 77.2090" required>
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label-custom">Description</label>
+            <textarea name="description" class="form-control-custom" rows="2" placeholder="Operational boundaries or zone notes"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-custom">
+          <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-emerald"><i class="bi bi-check2"></i> Save Municipal Zone</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const zoneSelect = document.getElementById("binZoneSelect");
+  const latInput = document.getElementById("binLatInput");
+  const lngInput = document.getElementById("binLngInput");
+  const addrInput = document.getElementById("binAddressInput");
+  const useZoneBtn = document.getElementById("useZoneCenterBtn");
+  const lookupBtn = document.getElementById("lookupGpsBtn");
+  const feedbackEl = document.getElementById("gpsLookupFeedback");
+
+  if (useZoneBtn && zoneSelect) {
+    useZoneBtn.addEventListener("click", () => {
+      const opt = zoneSelect.options[zoneSelect.selectedIndex];
+      if (!opt || !opt.value) {
+        if (feedbackEl) feedbackEl.innerHTML = '<span class="text-warning">Select a Municipal Zone first.</span>';
+        return;
+      }
+      latInput.value = opt.dataset.lat;
+      lngInput.value = opt.dataset.lng;
+      if (feedbackEl) feedbackEl.innerHTML = `<span class="text-emerald-400">Populated center coordinates for ${opt.text}.</span>`;
+    });
+  }
+
+  if (lookupBtn && addrInput) {
+    lookupBtn.addEventListener("click", async () => {
+      const query = addrInput.value.trim();
+      if (query.length < 4) {
+        feedbackEl.innerHTML = '<span class="text-warning">Enter a full street address before looking up coordinates.</span>';
+        return;
+      }
+      lookupBtn.disabled = true;
+      feedbackEl.innerHTML = '<span class="text-info">Looking up address coordinates...</span>';
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`);
+        const items = await res.json();
+        if (items && items.length > 0) {
+          latInput.value = parseFloat(items[0].lat).toFixed(6);
+          lngInput.value = parseFloat(items[0].lon).toFixed(6);
+          feedbackEl.innerHTML = `<span class="text-emerald-400">Matched: ${items[0].display_name}</span>`;
+        } else {
+          feedbackEl.innerHTML = '<span class="text-warning">No exact match found. Enter verified GPS coordinates manually.</span>';
+        }
+      } catch (err) {
+        feedbackEl.innerHTML = '<span class="text-warning">Geocoding lookup unavailable. Enter verified GPS coordinates manually.</span>';
+      } finally {
+        lookupBtn.disabled = false;
+      }
+    });
+  }
+});
+</script>
 {% endif %}
 {% endblock %}

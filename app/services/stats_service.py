@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from sqlalchemy import func
+from sqlalchemy.orm import joinedload
 from app.models import (
     db,
     Bin,
@@ -135,9 +136,18 @@ class StatsService:
 
         # 6. Collection Priority List (Top bins needing pickup)
         priority_bins = (
-            Bin.query.filter(Bin.current_fill_level >= 70.0)
+            Bin.query.options(joinedload(Bin.zone))
+            .filter(Bin.current_fill_level >= 70.0)
             .order_by(Bin.current_fill_level.desc())
             .limit(5)
+            .all()
+        )
+
+        # 7. Recently Registered Smart Receptacles (all statuses, newest first)
+        recent_bins = (
+            Bin.query.options(joinedload(Bin.zone))
+            .order_by(Bin.created_at.desc(), Bin.id.desc())
+            .limit(8)
             .all()
         )
 
@@ -154,6 +164,7 @@ class StatsService:
             "recent_activity": activities[:6],
             "recent_alerts": recent_alerts,
             "priority_bins": priority_bins,
+            "recent_bins": recent_bins,
         }
 
     @staticmethod

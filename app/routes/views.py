@@ -194,7 +194,7 @@ def bins():
 @views_bp.route("/bins/new", methods=["POST"])
 @admin_required
 def create_bin():
-    """Create a new smart receptacle."""
+    """Create a new smart receptacle with strict zone, GPS, and address validation."""
     try:
         data = {
             "bin_code": request.form.get("bin_code"),
@@ -204,17 +204,40 @@ def create_bin():
             "capacity_liters": request.form.get("capacity_liters", 120),
             "current_fill_level": request.form.get("current_fill_level", 0),
             "battery_level": request.form.get("battery_level", 100),
-            "latitude": request.form.get("latitude", 12.9716),
-            "longitude": request.form.get("longitude", 77.5946),
-            "address": request.form.get("address", ""),
+            "latitude": request.form.get("latitude"),
+            "longitude": request.form.get("longitude"),
+            "address": request.form.get("address"),
             "status": "active",
         }
-        BinService.create_bin(data)
-        flash("New Smart Bin successfully registered and added to telemetry map!", "success")
+        new_bin = BinService.create_bin(data)
+        flash(f"Smart Receptacle '{new_bin.bin_code}' ({new_bin.name}) registered in {new_bin.zone.name}!", "success")
     except Exception as exc:
+        db.session.rollback()
         flash(f"Error creating bin: {exc}", "danger")
 
     return redirect(url_for("views.bins"))
+
+
+@views_bp.route("/zones/new", methods=["POST"])
+@admin_required
+def create_zone():
+    """Administrator creates a new Municipal Zone stored in the database."""
+    try:
+        data = {
+            "name": request.form.get("name"),
+            "code": request.form.get("code"),
+            "city": request.form.get("city"),
+            "center_lat": request.form.get("center_lat"),
+            "center_lng": request.form.get("center_lng"),
+            "description": request.form.get("description"),
+        }
+        zone = BinService.create_zone(data)
+        flash(f"Municipal Zone '{zone.name}' ({zone.code}) created and ready for smart bin assignment!", "success")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Error creating municipal zone: {exc}", "danger")
+
+    return redirect(request.referrer or url_for("views.bins"))
 
 
 @views_bp.route("/bins/<int:bin_id>/update-fill", methods=["POST"])

@@ -258,36 +258,91 @@ def run_master_test_suite():
     print("  --> Passed: Citizen portal accessible and restricted from administrative dashboards (403).")
 
     # -------------------------------------------------------------------------
-    # TEST 10: Smart Bin Registration
+    # TEST 10: Municipal Zone Creation & Smart Bin Registration
     # -------------------------------------------------------------------------
-    print("\n[TEST 10/22] Testing Smart Bin Registration (POST /bins/new)...")
+    print("\n[TEST 10/22] Testing Municipal Zone & Smart Bin Registration...")
     with client.session_transaction() as sess:
         sess["_user_id"] = str(admin_id)
 
+    # 10a. Create a new Municipal Zone
+    z_code = f"ZONE-QA-{int(time.time()) % 10000}"
+    res_zone = client.post("/zones/new", data={
+        "name": f"QA Sector {z_code}",
+        "code": z_code,
+        "city": "New Delhi",
+        "center_lat": 28.6139,
+        "center_lng": 77.2090,
+        "description": "Automated QA municipal sector",
+    }, follow_redirects=True)
+    assert res_zone.status_code == 200
+    with app.app_context():
+        qa_zone = Zone.query.filter_by(code=z_code).first()
+        assert qa_zone is not None
+        qa_zone_id = qa_zone.id
+
+    # 10b. Verify /bins populates the new zone from DB
+    res_bins_page = client.get("/bins")
+    assert z_code.encode() in res_bins_page.data
+
+    # 10c. Reject missing GPS coordinates (no silent defaults)
+    res_no_gps = client.post("/bins/new", data={
+        "bin_code": "BIN-NO-GPS",
+        "zone_id": qa_zone_id,
+        "name": "Missing Coords Bin",
+        "waste_type": "recyclable",
+        "capacity_liters": 120.0,
+        "address": "Connaught Place, New Delhi",
+    }, follow_redirects=True)
+    assert b"Explicit GPS latitude and longitude are required" in res_no_gps.data
+
+    # 10d. Reject GPS coordinates inconsistent with selected Municipal Zone (>100 km away)
+    res_mismatch = client.post("/bins/new", data={
+        "bin_code": "BIN-MISMATCH",
+        "zone_id": qa_zone_id,
+        "name": "Mismatched Coords Bin",
+        "waste_type": "recyclable",
+        "capacity_liters": 120.0,
+        "latitude": 12.9716,
+        "longitude": 77.5946,
+        "address": "Connaught Place, New Delhi",
+    }, follow_redirects=True)
+    assert b"away from selected Municipal Zone" in res_mismatch.data
+
+    # 10e. Valid Smart Bin Registration in the new zone
     test_bcode = f"BIN-QA-{int(time.time()) % 100000}"
     b_data = {
         "bin_code": test_bcode,
-        "zone_id": 1,
+        "zone_id": qa_zone_id,
         "name": "Quality Audit Station Bin",
         "waste_type": "recyclable",
         "capacity_liters": 240.0,
         "current_fill_level": 15.0,
         "battery_level": 98.0,
-        "latitude": 12.9750,
-        "longitude": 77.6010,
-        "address": "404 Innovation Way",
+        "latitude": 28.6315,
+        "longitude": 77.2167,
+        "address": "Connaught Place Block B, New Delhi",
     }
     res_bin = client.post("/bins/new", data=b_data, follow_redirects=True)
     assert res_bin.status_code == 200
+    assert test_bcode.encode() in res_bin.data
     with app.app_context():
         created_bin = Bin.query.filter_by(bin_code=test_bcode).first()
         assert created_bin is not None
+        assert created_bin.zone_id == qa_zone_id
+        assert created_bin.address == "Connaught Place Block B, New Delhi"
         created_bin_id = created_bin.id
         # Check initial baseline reading was created
         init_reading = FillReading.query.filter_by(bin_id=created_bin_id).first()
         assert init_reading is not None
+
+    # 10f. Verify registered receptacle appears on Admin Dashboard
+    res_adm_after = client.get("/admin/dashboard")
+    assert res_adm_after.status_code == 200
+    assert test_bcode.encode() in res_adm_after.data
+    assert b"Quality Audit Station Bin" in res_adm_after.data
+
     results["10_bin_registration"] = "PASSED"
-    print(f"  --> Passed: Bin '{test_bcode}' registered with initial telemetry reading.")
+    print(f"  --> Passed: Zone '{z_code}' & Bin '{test_bcode}' registered, GPS consistency enforced, and displayed on Admin Dashboard.")
 
     # -------------------------------------------------------------------------
     # TEST 11: Bin Filtering and Search
@@ -492,7 +547,7 @@ def run_master_test_suite():
     assert b"not a valid image file" in res_spoof.data
 
     # Out-of-bounds bin coordinates
-    res_bad_bin = client.post("/bins/new", data={"bin_code": "BIN-BAD-LOC", "zone_id": 1, "name": "Invalid Coords", "waste_type": "organic", "capacity_liters": 120, "latitude": 199.0, "longitude": 77.5}, follow_redirects=True)
+    res_bad_bin = client.post("/bins/new", data={"bin_code": "BIN-BAD-LOC", "zone_id": 1, "name": "Invalid Coords", "waste_type": "organic", "capacity_liters": 120, "address": "Invalid Coordinates Road", "latitude": 199.0, "longitude": 77.5}, follow_redirects=True)
     assert b"out of valid geographic bounds" in res_bad_bin.data
 
     results["19_invalid_inputs"] = "PASSED"
@@ -595,7 +650,7 @@ def run_master_test_suite():
         print(f"  {test_key:<35}: {status}")
     print("=" * 80 + "\n")
 
-    # Cleanup temporary test user and test bin
+    # Cleanup temporary test user, test bin, and test zone
     with app.app_context():
         clean_user = db.session.get(User, new_cit_id)
         if clean_user:
@@ -606,6 +661,9 @@ def run_master_test_suite():
             Alert.query.filter_by(bin_id=clean_bin.id).delete()
             Report.query.filter_by(bin_id=clean_bin.id).delete()
             db.session.delete(clean_bin)
+        clean_zone = db.session.get(Zone, qa_zone_id)
+        if clean_zone:
+            db.session.delete(clean_zone)
         db.session.commit()
 
 

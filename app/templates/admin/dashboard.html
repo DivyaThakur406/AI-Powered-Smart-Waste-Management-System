@@ -266,6 +266,61 @@
     </div>
   </div>
 </div>
+
+<!-- 4. Registered Smart Receptacles Inventory Snapshot -->
+<div class="eco-card mt-3">
+  <div class="eco-card-header">
+    <h5 class="eco-card-title">
+      <i class="bi bi-trash3-fill text-emerald-400"></i> Registered Smart Receptacles
+    </h5>
+    <a href="{{ url_for('views.bins') }}" class="btn btn-sm btn-surface py-1">Manage All ({{ stats.total_bins }})</a>
+  </div>
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Bin Code</th>
+          <th>Receptacle Name</th>
+          <th>Municipal Zone</th>
+          <th>Waste Stream</th>
+          <th>Fill Level</th>
+          <th>GPS Coordinates</th>
+          <th>Address</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in stats.recent_bins %}
+          <tr>
+            <td><strong>{{ b.bin_code }}</strong></td>
+            <td>{{ b.name }}</td>
+            <td><span class="badge bg-surface text-light">{{ b.zone.name if b.zone else 'Unassigned' }}</span></td>
+            <td>
+              <span class="badge text-capitalize" style="background-color: {{ b.waste_type_color }}22; color: {{ b.waste_type_color }}; border: 1px solid {{ b.waste_type_color }}55;">
+                {{ b.waste_type }}
+              </span>
+            </td>
+            <td style="min-width: 120px;">
+              <div class="d-flex align-items-center gap-2">
+                <div class="fill-progress-track flex-grow-1">
+                  <div class="fill-progress-bar {% if b.current_fill_level >= 85 %}bar-overflow{% elif b.current_fill_level >= 70 %}bar-near-full{% else %}bar-normal{% endif %}" style="width: {{ b.current_fill_level }}%;"></div>
+                </div>
+                <small class="fw-bold">{{ b.current_fill_level }}%</small>
+              </div>
+            </td>
+            <td><small class="font-monospace text-muted">{{ "%.4f"|format(b.latitude) }}, {{ "%.4f"|format(b.longitude) }}</small></td>
+            <td><small class="text-muted">{{ b.address or '-' }}</small></td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="7" class="text-center py-4 text-muted">
+              No smart receptacles registered yet. Click "Add Smart Bin" to register your first receptacle.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
