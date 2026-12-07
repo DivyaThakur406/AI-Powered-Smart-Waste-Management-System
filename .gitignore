@@ -14,7 +14,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
+/lib/
 lib64/
 parts/
 sdist/
@@ -33,11 +33,15 @@ ENV/
 # Environment Variables
 .env
 .env.local
+.env.*
+!.env.example
 
 # Databases & Downloaded Datasets
 *.sqlite
 *.sqlite3
 *.db
+*.db-shm
+*.db-wal
 instance/
 data/*.db
 data/datasets/
@@ -47,6 +51,12 @@ app/static/uploads/classifications/*
 !app/static/uploads/classifications/.gitkeep
 app/static/uploads/reports/*
 !app/static/uploads/reports/.gitkeep
+app/static/uploads/collections/*
+!app/static/uploads/collections/.gitkeep
+
+# Node.js / Next.js
+node_modules/
+.next/
 
 # ML Models & checkpoints (keep production ONNX model & metrics tracked)
 app/ml/weights/*.h5

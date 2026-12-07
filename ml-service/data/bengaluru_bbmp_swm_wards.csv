@@ -1,0 +1,26 @@
+ward_code,ward_name,zone,latitude,longitude,population_density,daily_wet_mt,daily_dry_mt,daily_reject_mt,collection_frequency_hrs,avg_fill_pct
+BBMP-W001,Yelahanka New Town,North Zone,13.1007,77.5963,13400,11.2,5.8,1.9,24,62
+BBMP-W004,Hebbal Kempapura,North Zone,13.0358,77.5970,18900,14.5,7.9,2.4,24,74
+BBMP-W018,Sahakara Nagar,North Zone,13.0623,77.5871,16200,12.1,6.4,2.0,24,58
+BBMP-W035,Mathikere,North Zone,13.0334,77.5604,27400,16.8,8.2,2.9,12,83
+BBMP-W045,Malleshwaram,North Zone,13.0031,77.5643,28400,15.6,9.1,2.6,12,72
+BBMP-W058,Rajajinagar,North Zone,12.9982,77.5530,31200,18.9,9.8,3.4,12,81
+BBMP-W065,Kadu Malleshwara,North Zone,13.0068,77.5712,26500,14.2,7.6,2.3,24,66
+BBMP-W078,Vasanth Nagar,North Zone,12.9896,77.5892,21300,13.4,8.5,2.1,24,69
+BBMP-W080,Indiranagar (Hoysala Nagar),North Zone,12.9784,77.6408,22100,16.4,10.2,2.8,12,88
+BBMP-W082,Domlur,North Zone,12.9610,77.6387,20800,13.8,7.9,2.2,24,64
+BBMP-W084,Whitefield (Hagadur),North Zone,12.9855,77.7363,15800,15.2,11.6,3.1,12,77
+BBMP-W085,Marathahalli,North Zone,12.9591,77.6974,24900,19.4,12.1,3.8,12,89
+BBMP-W089,CV Raman Nagar,North Zone,12.9855,77.6639,21500,14.1,8.3,2.5,24,59
+BBMP-W093,Ulsoor,North Zone,12.9817,77.6285,25600,15.0,8.7,2.7,12,76
+BBMP-W111,Shantala Nagar (MG Road),North Zone,12.9756,77.6066,19400,11.8,10.9,2.3,12,84
+BBMP-W142,Chickpet,South Zone,12.9702,77.5762,38900,21.6,12.4,4.5,12,92
+BBMP-W148,Ejipura,South Zone,12.9422,77.6267,29100,16.7,8.4,3.1,12,80
+BBMP-W150,Bellandur,South Zone,12.9260,77.6762,18700,18.2,11.8,3.6,12,85
+BBMP-W151,Koramangala,South Zone,12.9352,77.6245,24500,17.5,11.2,3.0,12,79
+BBMP-W168,Jayanagar (Pattabhiram),South Zone,12.9250,77.5938,26300,16.9,9.3,2.8,12,91
+BBMP-W170,JP Nagar,South Zone,12.9063,77.5857,23800,15.8,8.9,2.7,24,68
+BBMP-W174,HSR Layout,South Zone,12.9121,77.6446,21700,16.1,10.4,2.6,24,54
+BBMP-W176,BTM Layout,South Zone,12.9166,77.6101,29800,18.5,10.1,3.3,12,86
+BBMP-W184,Banashankari,South Zone,12.9255,77.5468,27100,17.2,8.6,2.9,24,63
+BBMP-W191,Electronic City,South Zone,12.8452,77.6602,16900,13.6,10.8,2.7,24,48
