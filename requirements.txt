@@ -17,6 +17,7 @@ requests>=2.31.0
 # Production WSGI Servers
 gunicorn>=21.2.0
 waitress>=3.0.0
+uvicorn>=0.32.0
 
 # Optional AI / Deep Learning dependencies
 # (Installed when training or running high-performance MobileNetV2 inference)
