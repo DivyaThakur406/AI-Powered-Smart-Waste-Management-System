@@ -1696,14 +1696,32 @@ def citizen_api_charts():
 def staff_api_charts():
     """Live Chart.js weekly Completed vs Pending assigned tasks for logged-in Staff."""
     now = datetime.utcnow()
-    week_start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-    tasks = PickupRequest.query.filter(
-        PickupRequest.staff_id == current_user.id,
-        PickupRequest.created_at >= week_start,
-    ).all()
+    week_start = now - timedelta(days=7)
 
-    completed_count = sum(1 for t in tasks if t.status == "completed")
-    pending_count = sum(1 for t in tasks if t.status in ("assigned", "accepted", "in_progress"))
+    completed_pickups = PickupRequest.query.filter(
+        PickupRequest.staff_id == current_user.id,
+        PickupRequest.status == "completed",
+        func.coalesce(PickupRequest.completed_at, PickupRequest.updated_at, PickupRequest.created_at) >= week_start,
+    ).count()
+
+    completed_collections = CollectionRecord.query.filter(
+        CollectionRecord.staff_id == current_user.id,
+        CollectionRecord.status == "completed",
+        func.coalesce(CollectionRecord.collected_at, CollectionRecord.updated_at, CollectionRecord.created_at) >= week_start,
+    ).count()
+
+    pending_pickups = PickupRequest.query.filter(
+        PickupRequest.staff_id == current_user.id,
+        PickupRequest.status.in_(["assigned", "accepted", "in_progress"]),
+    ).count()
+
+    pending_collections = CollectionRecord.query.filter(
+        CollectionRecord.staff_id == current_user.id,
+        CollectionRecord.status.in_(["scheduled", "in_progress"]),
+    ).count()
+
+    completed_count = completed_pickups + completed_collections
+    pending_count = pending_pickups + pending_collections
     has_data = (completed_count + pending_count) > 0
 
     return jsonify({
