@@ -23,6 +23,10 @@ class PickupRequest(db.Model):
     notes = db.Column(db.Text, nullable=True)
 
     status = db.Column(db.String(25), nullable=False, default="pending", index=True)
+    priority = db.Column(db.String(20), nullable=False, default="normal", index=True)  # 'normal', 'high', 'urgent'
+    qr_token = db.Column(db.String(32), nullable=True, index=True)
+    qr_verified = db.Column(db.Boolean, nullable=False, default=False)
+    qr_verified_at = db.Column(db.DateTime, nullable=True)
     provenance = db.Column(db.String(20), nullable=False, default="USER_SUBMITTED")
     # Lifecycle: 'pending' -> 'assigned' -> 'accepted' -> 'in_progress' -> 'completed' | 'missed' | 'cancelled'
     completion_photo = db.Column(db.String(255), nullable=True)
@@ -62,6 +66,10 @@ class PickupRequest(db.Model):
             "preferred_date": self.preferred_date.isoformat() if self.preferred_date else None,
             "notes": self.notes,
             "status": self.status,
+            "priority": self.priority,
+            "qr_token": self.qr_token,
+            "qr_verified": self.qr_verified,
+            "qr_verified_at": self.qr_verified_at.isoformat() if self.qr_verified_at else None,
             "completion_photo": self.completion_photo,
             "completion_notes": self.completion_notes,
             "accepted_at": self.accepted_at.isoformat() if self.accepted_at else None,

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1"><i class="bi bi-trophy-fill text-warning me-2"></i>Community Recycling Leaderboard</h3>
+    <p class="text-muted small mb-0">Live ranking of registered Citizens by verified Eco-Points from AI classifications and completed collections.</p>
+  </div>
+  <span class="badge bg-success px-3 py-2">Your Eco-Points: {{ current_user.eco_points or 0 }}</span>
+</div>
+
+<div class="eco-card">
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Citizen</th>
+          <th>Municipal Zone</th>
+          <th>Eco-Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in leaders %}
+        <tr>
+          <td><strong>#{{ loop.index }}</strong></td>
+          <td><strong>{{ u.full_name }}</strong> <small class="text-muted">@{{ u.username }}</small></td>
+          <td>{{ u.zone.name if u.zone else 'City-Wide' }}</td>
+          <td><span class="badge bg-success">{{ u.eco_points or 0 }} pts</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-center py-4 text-muted">No citizen accounts found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -124,6 +124,7 @@ class PickupService:
             pref_dt = datetime.utcnow()
 
         code = f"REQ-{int(datetime.utcnow().timestamp()) % 100000:05d}-{secrets.token_hex(2).upper()}"
+        qr_token = f"ECOQR-{secrets.token_hex(4).upper()}"
         req = PickupRequest(
             request_code=code,
             citizen_id=citizen.id,
@@ -136,6 +137,8 @@ class PickupService:
             preferred_date=pref_dt,
             notes=(data.get("notes") or "").strip() or None,
             status="pending",
+            priority="normal",
+            qr_token=qr_token,
         )
         db.session.add(req)
         db.session.flush()
@@ -158,7 +161,7 @@ class PickupService:
         return req
 
     @staticmethod
-    def assign_staff(admin_user: User, pickup_id: int, staff_id: int) -> PickupRequest:
+    def assign_staff(admin_user: User, pickup_id: int, staff_id: int, priority: str = "normal") -> PickupRequest:
         req = db.session.get(PickupRequest, pickup_id)
         if not req:
             raise ValueError("Pickup request not found.")
@@ -171,6 +174,10 @@ class PickupService:
 
         req.staff_id = staff.id
         req.status = "assigned"
+        if priority in ("normal", "high", "urgent"):
+            req.priority = priority
+        if not req.qr_token:
+            req.qr_token = f"ECOQR-{secrets.token_hex(4).upper()}"
         NotificationService.notify_user(
             staff.id,
             "New Collection Task Assigned",
@@ -231,6 +238,8 @@ class PickupService:
             if photo_name:
                 req.completion_photo = photo_name
             req.completed_at = datetime.utcnow()
+            if req.citizen:
+                req.citizen.eco_points = (req.citizen.eco_points or 0) + 25
             NotificationService.notify_user(
                 req.citizen_id,
                 "Waste Collection Completed",

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1"><i class="bi bi-signpost-split text-success me-2"></i>Route Optimization</h3>
+    <p class="text-muted small mb-0">Shortest-path Haversine dispatch sequence connecting smart bins at &ge;70% fill level.</p>
+  </div>
+  <span class="badge bg-success px-3 py-2 fs-6">{{ ordered_bins|length }} Stops &bull; {{ total_km }} km</span>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="eco-card">
+      <div id="routeMap" style="height: 380px; border-radius: 12px;"></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="eco-card h-100">
+      <h5 class="eco-card-title mb-3">Optimized Collection Sequence</h5>
+      <div class="list-group list-group-flush">
+        {% for b in ordered_bins %}
+        <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+          <div>
+            <strong>#{{ loop.index }} {{ b.bin_code }}</strong> ({{ b.name }})
+            <br><small class="text-muted">{{ b.zone.name if b.zone else 'Zone' }} &bull; {{ b.address or 'GPS Pin' }}</small>
+          </div>
+          <span class="badge {% if b.current_fill_level >= 85 %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ b.current_fill_level }}%</span>
+        </div>
+        {% else %}
+        <div class="text-muted small py-4 text-center">No smart bins currently &ge;70% fill level.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const coords = {{ route_coords | tojson }};
+  const center = coords.length ? coords[0] : [12.9716, 77.5946];
+  const map = L.map("routeMap").setView(center, 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(map);
+  if (coords.length >= 2) {
+    const poly = L.polyline(coords, { color: "#059669", weight: 4, dashArray: "6 6" }).addTo(map);
+    map.fitBounds(poly.getBounds(), { padding: [30, 30] });
+  }
+  coords.forEach((pt, idx) => {
+    L.marker(pt).addTo(map).bindPopup("Stop #" + (idx + 1));
+  });
+});
+</script>
+{% endblock %}

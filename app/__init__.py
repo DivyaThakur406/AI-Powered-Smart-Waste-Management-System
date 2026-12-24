@@ -85,6 +85,22 @@ def create_app(config_name: str = None) -> Flask:
             if "address" not in cols:
                 db.session.execute(sa_text("ALTER TABLE users ADD COLUMN address VARCHAR(255)"))
                 db.session.commit()
+            if "eco_points" not in cols:
+                db.session.execute(sa_text("ALTER TABLE users ADD COLUMN eco_points INTEGER NOT NULL DEFAULT 0"))
+                db.session.commit()
+            pr_cols = {c["name"] for c in sa_inspect(db.engine).get_columns("pickup_requests")}
+            if "priority" not in pr_cols:
+                db.session.execute(sa_text("ALTER TABLE pickup_requests ADD COLUMN priority VARCHAR(20) NOT NULL DEFAULT 'normal'"))
+                db.session.commit()
+            if "qr_token" not in pr_cols:
+                db.session.execute(sa_text("ALTER TABLE pickup_requests ADD COLUMN qr_token VARCHAR(32)"))
+                db.session.commit()
+            if "qr_verified" not in pr_cols:
+                db.session.execute(sa_text("ALTER TABLE pickup_requests ADD COLUMN qr_verified BOOLEAN NOT NULL DEFAULT 0"))
+                db.session.commit()
+            if "qr_verified_at" not in pr_cols:
+                db.session.execute(sa_text("ALTER TABLE pickup_requests ADD COLUMN qr_verified_at DATETIME"))
+                db.session.commit()
             for tbl in ("zones", "bins", "pickup_requests", "notifications"):
                 t_cols = {c["name"] for c in sa_inspect(db.engine).get_columns(tbl)}
                 if "provenance" not in t_cols:

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1"><i class="bi bi-graph-up-arrow text-success me-2"></i>Predictive Overflow Analytics</h3>
+    <p class="text-muted small mb-0">Estimated hours until bin overflow and collection priority derived from real fill levels and waste stream velocity.</p>
+  </div>
+</div>
+
+<div class="eco-card">
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Bin Code</th>
+          <th>Zone</th>
+          <th>Stream</th>
+          <th>Current Fill</th>
+          <th>Est. Hours to Overflow</th>
+          <th>Risk Priority</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in forecasts %}
+        <tr>
+          <td><strong>{{ f.bin.bin_code }}</strong><br><small class="text-muted">{{ f.bin.name }}</small></td>
+          <td>{{ f.bin.zone.name if f.bin.zone else 'Unassigned' }}</td>
+          <td class="text-capitalize">{{ f.bin.waste_type }}</td>
+          <td><strong>{{ f.bin.current_fill_level }}%</strong></td>
+          <td><strong class="text-warning">{{ f.hours_left }} hrs</strong></td>
+          <td>
+            <span class="badge {% if f.risk == 'Critical' %}bg-danger{% elif f.risk == 'High' %}bg-warning text-dark{% else %}bg-success{% endif %}">
+              {{ f.risk }}
+            </span>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center py-4 text-muted">No smart bins registered yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

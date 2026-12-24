@@ -3,37 +3,37 @@
    ========================================================================== */
 
 :root {
-  /* Brand Color Palette */
-  --bg-main: #070d18;
-  --bg-sidebar: #0b1426;
-  --bg-card: #0f1c33;
-  --bg-card-hover: #142442;
-  --bg-surface: #172847;
-  --border-color: rgba(255, 255, 255, 0.08);
-  --border-focus: #10b981;
+  /* ECO-SMART Clean Environmental Green, White, Light Grey & Dark Green Navigation */
+  --bg-main: #f1f5f9;
+  --bg-sidebar: #064e3b;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f8fafc;
+  --bg-surface: #e2e8f0;
+  --border-color: rgba(15, 23, 42, 0.10);
+  --border-focus: #059669;
 
-  /* Emerald Green Primary */
-  --emerald-400: #34d399;
-  --emerald-500: #10b981;
-  --emerald-600: #059669;
-  --emerald-700: #047857;
-  --emerald-glow: rgba(16, 185, 129, 0.25);
+  /* Environmental Emerald Green Primary */
+  --emerald-400: #10b981;
+  --emerald-500: #059669;
+  --emerald-600: #047857;
+  --emerald-700: #065f46;
+  --emerald-glow: rgba(5, 150, 105, 0.18);
 
   /* Functional Waste Stream Colors */
-  --color-organic: #10b981;
-  --color-recyclable: #38bdf8;
-  --color-hazardous: #f87171;
-  --color-general: #94a3b8;
+  --color-organic: #059669;
+  --color-recyclable: #0284c7;
+  --color-hazardous: #dc2626;
+  --color-general: #475569;
 
   /* Status Colors */
-  --status-normal: #10b981;
-  --status-near-full: #fbbf24;
-  --status-overflow: #ef4444;
+  --status-normal: #059669;
+  --status-near-full: #d97706;
+  --status-overflow: #dc2626;
   --status-offline: #64748b;
 
   /* Typography */
-  --text-main: #f1f5f9;
-  --text-muted: #94a3b8;
+  --text-main: #0f172a;
+  --text-muted: #475569;
   --text-subtle: #64748b;
 
   /* Dimensions */
@@ -70,11 +70,40 @@ body {
   background: var(--bg-main);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #cbd5e1;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #94a3b8;
+}
+
+/* Dark-green sidebar contrast & light-card readability overrides */
+.app-sidebar, .app-sidebar .brand-title, .app-sidebar .user-name-label {
+  color: #f8fafc !important;
+}
+.app-sidebar .nav-link-custom {
+  color: #d1fae5;
+}
+.app-sidebar .nav-link-custom:hover, .app-sidebar .nav-link-custom.active {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+.app-sidebar .menu-label {
+  color: #6ee7b7;
+}
+.eco-card, .kpi-card, .app-topbar {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+.eco-card .text-white, .kpi-card .text-white, .table-custom .text-white, .app-topbar .text-white {
+  color: #0f172a !important;
+}
+.eco-card .text-light, .table-custom .text-light {
+  color: #334155 !important;
+}
+.form-control-custom, .form-select.bg-surface {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
 }
 
 /* ==========================================================================

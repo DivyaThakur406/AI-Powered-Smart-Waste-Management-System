@@ -38,9 +38,14 @@ def run_role_dashboard_tests():
         assert admin and staff and citizen, "Seeded admin, staff_john, and citizen_alice accounts must exist!"
 
     # -------------------------------------------------------------------------
-    # 1. Separate Login Options & Cross-Portal Rejection
+    # 1. Separate Login Options & Cross-Portal Rejection + Public Landing Page
     # -------------------------------------------------------------------------
-    print("\n[1] Testing Separate Admin, Citizen, and Staff Login Portals...")
+    print("\n[1] Testing Public Landing Page & Separate Admin, Citizen, and Staff Login Portals...")
+    landing_res = client.get("/")
+    assert landing_res.status_code == 200
+    assert b"Transforming Waste Management Through Artificial Intelligence" in landing_res.data
+    assert b"Get Started" in landing_res.data and b"Explore Platform" in landing_res.data
+
     login_page = client.get("/login")
     assert login_page.status_code == 200
     assert b"Citizen Login" in login_page.data
@@ -295,6 +300,16 @@ def run_role_dashboard_tests():
     cat_json = json.loads(cat_res.data)
     assert cat_json["count"] == 8
     assert all(c["provenance"] == "PUBLIC_SOURCE" for c in cat_json["categories"])
+
+    # Verify Admin Zones, Route Optimization, Predictive Analytics, and Citizen Leaderboard
+    client.post("/login", data={"portal_role": "admin", "username": "admin", "password": "Admin@123"})
+    assert client.get("/zones").status_code == 200
+    assert client.get("/admin/routes").status_code == 200
+    assert client.get("/admin/predictive").status_code == 200
+    client.get("/logout")
+    client.post("/login", data={"portal_role": "citizen", "username": "citizen_alice", "password": "Citizen@123"})
+    assert client.get("/citizen/leaderboard").status_code == 200
+    client.get("/logout")
 
     print("\n" + "=" * 78)
     print(" [ALL THREE ROLE DASHBOARD & RBAC E2E TESTS PASSED!]")

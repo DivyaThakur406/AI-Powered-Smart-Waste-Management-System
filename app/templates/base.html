@@ -126,6 +126,9 @@
         <a href="{{ url_for('views.reports') }}" class="citizen-nav-pill {% if request.path == '/reports' %}active{% endif %}">
           <i class="bi bi-flag"></i> Complaints
         </a>
+        <a href="{{ url_for('views.citizen_leaderboard') }}" class="citizen-nav-pill {% if request.path == '/citizen/leaderboard' %}active{% endif %}">
+          <i class="bi bi-trophy"></i> Leaderboard
+        </a>
         <a href="{{ url_for('views.notifications') }}" class="citizen-nav-pill {% if request.path == '/notifications' %}active{% endif %}">
           <i class="bi bi-bell"></i> Notifications
           {% if unread_notifications_count > 0 %}
@@ -292,7 +295,15 @@
       <div class="menu-label">Fleet &amp; Logistics</div>
       <a href="{{ url_for('views.bins') }}" class="nav-link-custom {% if request.path == '/bins' %}active{% endif %}">
         <i class="bi bi-trash3-fill"></i>
-        <span>Smart Bins &amp; Zones</span>
+        <span>Smart Bins</span>
+      </a>
+      <a href="{{ url_for('views.admin_zones') }}" class="nav-link-custom {% if request.path == '/zones' %}active{% endif %}">
+        <i class="bi bi-geo-alt-fill"></i>
+        <span>Municipal Zones</span>
+      </a>
+      <a href="{{ url_for('views.route_optimization') }}" class="nav-link-custom {% if request.path == '/admin/routes' %}active{% endif %}">
+        <i class="bi bi-signpost-split"></i>
+        <span>Route Optimization</span>
       </a>
       <a href="{{ url_for('views.collections') }}" class="nav-link-custom {% if request.path == '/collections' %}active{% endif %}">
         <i class="bi bi-truck"></i>
@@ -314,6 +325,10 @@
       <a href="{{ url_for('views.analytics') }}" class="nav-link-custom {% if request.path == '/analytics' %}active{% endif %}">
         <i class="bi bi-bar-chart-fill"></i>
         <span>Reports &amp; Analytics</span>
+      </a>
+      <a href="{{ url_for('views.predictive_analytics') }}" class="nav-link-custom {% if request.path == '/admin/predictive' %}active{% endif %}">
+        <i class="bi bi-graph-up-arrow"></i>
+        <span>Predictive Analytics</span>
       </a>
       <a href="{{ url_for('views.reports') }}" class="nav-link-custom {% if request.path == '/reports' %}active{% endif %}">
         <i class="bi bi-flag-fill"></i>

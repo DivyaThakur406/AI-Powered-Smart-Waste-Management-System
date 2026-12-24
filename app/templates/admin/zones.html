@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Municipal Zone Management</h3>
+    <p class="text-muted small mb-0">Create, edit, and monitor municipal zones, smart bin counts, and assigned sanitation staff.</p>
+  </div>
+  <button type="button" class="btn btn-emerald" data-bs-toggle="modal" data-bs-target="#createZoneModal">
+    <i class="bi bi-plus-circle"></i> Add Municipal Zone
+  </button>
+</div>
+
+<div class="eco-card">
+  <div class="table-custom-wrapper">
+    <table class="table-custom">
+      <thead>
+        <tr>
+          <th>Zone Code</th>
+          <th>Zone Name &amp; City</th>
+          <th>Coordinates</th>
+          <th>Smart Bins</th>
+          <th>Staff Count</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for z in zones %}
+        <tr>
+          <td><strong>{{ z.code }}</strong></td>
+          <td><strong>{{ z.name }}</strong><br><small class="text-muted">{{ z.city }}</small></td>
+          <td><small class="font-monospace">{{ "%.4f"|format(z.center_lat) }}, {{ "%.4f"|format(z.center_lng) }}</small></td>
+          <td><span class="badge bg-success">{{ z.total_bins }} Bins</span></td>
+          <td><span class="badge bg-primary">{{ z.users|selectattr("role", "equalto", "staff")|list|length }} Staff</span></td>
+          <td>
+            <div class="d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-surface" data-bs-toggle="modal" data-bs-target="#editZoneModal{{ z.id }}">Edit</button>
+              <form method="POST" action="{{ url_for('views.delete_zone', zone_id=z.id) }}" onsubmit="return confirm('Delete zone {{ z.name }}?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+              </form>
+            </div>
+            <div class="modal fade" id="editZoneModal{{ z.id }}" tabindex="-1" aria-hidden="true">
+              <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content modal-content-custom">
+                  <div class="modal-header modal-header-custom">
+                    <h5 class="modal-title fs-6">Edit {{ z.name }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                  </div>
+                  <form method="POST" action="{{ url_for('views.edit_zone', zone_id=z.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="modal-body p-4">
+                      <div class="mb-2"><label class="form-label-custom">Zone Name *</label><input type="text" name="name" class="form-control-custom" value="{{ z.name }}" required></div>
+                      <div class="mb-2"><label class="form-label-custom">City *</label><input type="text" name="city" class="form-control-custom" value="{{ z.city }}" required></div>
+                      <div class="row g-2 mb-2">
+                        <div class="col-6"><label class="form-label-custom">Center Lat</label><input type="number" step="any" name="center_lat" class="form-control-custom" value="{{ z.center_lat }}"></div>
+                        <div class="col-6"><label class="form-label-custom">Center Lng</label><input type="number" step="any" name="center_lng" class="form-control-custom" value="{{ z.center_lng }}"></div>
+                      </div>
+                      <div class="mb-2"><label class="form-label-custom">Description</label><textarea name="description" class="form-control-custom" rows="2">{{ z.description or '' }}</textarea></div>
+                    </div>
+                    <div class="modal-footer modal-footer-custom">
+                      <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+                      <button type="submit" class="btn btn-emerald">Save Changes</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center py-4 text-muted">No municipal zones created yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal fade" id="createZoneModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modal-content-custom">
+      <div class="modal-header modal-header-custom">
+        <h5 class="modal-title fs-6">Create Municipal Zone</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" action="{{ url_for('views.create_zone') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body p-4">
+          <div class="mb-2"><label class="form-label-custom">Zone Name *</label><input type="text" name="name" class="form-control-custom" required></div>
+          <div class="mb-2"><label class="form-label-custom">Zone Code *</label><input type="text" name="code" class="form-control-custom" placeholder="ZONE-EAST" required></div>
+          <div class="mb-2"><label class="form-label-custom">City *</label><input type="text" name="city" class="form-control-custom" required></div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label-custom">Center Lat *</label><input type="number" step="any" name="center_lat" class="form-control-custom" required></div>
+            <div class="col-6"><label class="form-label-custom">Center Lng *</label><input type="number" step="any" name="center_lng" class="form-control-custom" required></div>
+          </div>
+          <div class="mb-2"><label class="form-label-custom">Description</label><textarea name="description" class="form-control-custom" rows="2"></textarea></div>
+        </div>
+        <div class="modal-footer modal-footer-custom">
+          <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-emerald">Create Zone</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

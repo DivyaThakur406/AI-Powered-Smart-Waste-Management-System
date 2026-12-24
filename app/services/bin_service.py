@@ -60,6 +60,43 @@ class BinService:
         return zone
 
     @staticmethod
+    def update_zone(zone_id: int, data: dict) -> Zone:
+        """Update an existing Municipal Zone."""
+        zone = db.session.get(Zone, zone_id)
+        if not zone:
+            raise ValueError("Municipal zone not found.")
+        name = (data.get("name") or zone.name).strip()
+        city = (data.get("city") or zone.city).strip()
+        description = (data.get("description") or "").strip()
+        if len(name) < 2 or not city:
+            raise ValueError("Valid zone name and city are required.")
+        zone.name = name
+        zone.city = city
+        zone.description = description or None
+        if data.get("center_lat") and data.get("center_lng"):
+            lat = float(data["center_lat"])
+            lng = float(data["center_lng"])
+            if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lng <= 180.0):
+                raise ValueError("Zone center GPS coordinates out of range.")
+            zone.center_lat = lat
+            zone.center_lng = lng
+        db.session.commit()
+        return zone
+
+    @staticmethod
+    def delete_zone(zone_id: int) -> str:
+        """Delete a Municipal Zone if it has no active bins."""
+        zone = db.session.get(Zone, zone_id)
+        if not zone:
+            raise ValueError("Municipal zone not found.")
+        if len(zone.bins) > 0:
+            raise ValueError(f"Cannot delete '{zone.name}' while {len(zone.bins)} smart bins are assigned to it.")
+        name = zone.name
+        db.session.delete(zone)
+        db.session.commit()
+        return name
+
+    @staticmethod
     def get_all_bins(zone_id=None, waste_type=None, status=None, search=None):
         query = Bin.query.options(joinedload(Bin.zone))
         if zone_id:

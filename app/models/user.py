@@ -18,6 +18,7 @@ class User(UserMixin, db.Model):
     address = db.Column(db.String(255), nullable=True)
     role = db.Column(db.String(20), nullable=False, default="citizen", index=True)  # 'admin', 'staff', 'citizen'
     zone_id = db.Column(db.Integer, db.ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
+    eco_points = db.Column(db.Integer, default=0, nullable=False)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
@@ -111,6 +112,7 @@ class User(UserMixin, db.Model):
             "role": self.role,
             "zone_id": self.zone_id,
             "zone_name": self.zone.name if self.zone else None,
+            "eco_points": self.eco_points,
             "is_active": self.is_active,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,

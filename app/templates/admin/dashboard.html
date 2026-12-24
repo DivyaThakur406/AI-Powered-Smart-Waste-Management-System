@@ -404,13 +404,18 @@
           </td>
           <td>
             {% if p.status in ['pending', 'assigned'] %}
-            <form method="POST" action="{{ url_for('views.admin_assign_pickup', pickup_id=p.id) }}" class="d-flex gap-1 align-items-center">
+            <form method="POST" action="{{ url_for('views.admin_assign_pickup', pickup_id=p.id) }}" class="d-flex gap-1 align-items-center flex-wrap">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <select name="staff_id" class="form-select form-select-sm bg-surface text-white border-secondary border-opacity-25" style="min-width: 140px;" required>
+              <select name="staff_id" class="form-select form-select-sm bg-surface text-white border-secondary border-opacity-25" style="min-width: 130px;" required>
                 <option value="">-- Select Staff --</option>
                 {% for s in stats.staff_members %}
                 <option value="{{ s.id }}" {% if p.staff_id == s.id %}selected{% endif %}>{{ s.full_name }}</option>
                 {% endfor %}
+              </select>
+              <select name="priority" class="form-select form-select-sm bg-surface text-white border-secondary border-opacity-25" style="width: auto;">
+                <option value="normal" {% if p.priority == 'normal' %}selected{% endif %}>Normal</option>
+                <option value="high" {% if p.priority == 'high' %}selected{% endif %}>High</option>
+                <option value="urgent" {% if p.priority == 'urgent' %}selected{% endif %}>Urgent</option>
               </select>
               <button type="submit" class="btn btn-sm btn-emerald">Assign</button>
             </form>

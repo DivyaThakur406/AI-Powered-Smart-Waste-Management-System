@@ -97,6 +97,15 @@
                 {% endif %}
               </div>
               {% if task.notes %}<div class="small text-secondary mb-2">Note: {{ task.notes }}</div>{% endif %}
+              {% if not task.qr_verified %}
+              <form method="POST" action="{{ url_for('views.staff_verify_qr', pickup_id=task.id) }}" class="d-flex gap-1 mb-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="text" name="qr_token" class="form-control form-control-sm" placeholder="Enter Citizen QR Token" required>
+                <button type="submit" class="btn btn-sm btn-outline-success text-nowrap">Verify QR</button>
+              </form>
+              {% else %}
+              <div class="small text-success fw-semibold mb-2"><i class="bi bi-qr-code-scan me-1"></i>QR Verified</div>
+              {% endif %}
             </div>
 
             <div class="d-flex gap-2 flex-wrap pt-2 border-top border-secondary border-opacity-25">

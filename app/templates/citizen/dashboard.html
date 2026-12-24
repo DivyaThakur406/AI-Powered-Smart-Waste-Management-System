@@ -239,6 +239,9 @@
               <td>
                 <strong>{{ p.request_code }}</strong>
                 <br><small class="text-muted">{{ p.preferred_date.strftime('%d %b, %H:%M') }}</small>
+                {% if p.qr_token %}
+                <br><small class="font-mono text-emerald-400">QR: {{ p.qr_token }}{% if p.qr_verified %} &check;{% endif %}</small>
+                {% endif %}
               </td>
               <td>
                 <span class="badge bg-surface text-capitalize">{{ p.waste_category }}</span>

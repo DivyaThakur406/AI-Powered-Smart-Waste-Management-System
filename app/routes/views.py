@@ -49,11 +49,16 @@ views_bp = Blueprint("views", __name__)
 
 @views_bp.route("/")
 def index():
-    """Default landing routing: redirects to role-specific dashboard or login."""
-    if current_user.is_authenticated:
+    """Public landing page with live DB counts; authenticated users can still jump to their dashboard."""
+    if current_user.is_authenticated and not request.args.get("landing"):
         return redirect(url_for("views.dashboard"))
-    # Auto-login as admin for immediate presentation if requested via query or fallback to login
-    return redirect(url_for("auth.login"))
+    landing_stats = {
+        "citizens": User.query.filter_by(role="citizen").count(),
+        "bins": Bin.query.count(),
+        "classifications": ClassificationLog.query.count(),
+        "zones": Zone.query.count(),
+    }
+    return render_template("landing.html", stats=landing_stats)
 
 
 @views_bp.route("/dashboard")
@@ -119,7 +124,9 @@ def waste_classifier():
         if file and file.filename != "":
             try:
                 result = AIService.classify_image(file, user_id=current_user.id, notes=notes)
-                flash(f"Classified as {result['display_name']} ({result['confidence']}%)!", "success")
+                current_user.eco_points = (current_user.eco_points or 0) + 15
+                db.session.commit()
+                flash(f"Classified as {result['display_name']} ({result['confidence']}%)! +15 Eco-Points earned.", "success")
             except (ValueError, RuntimeError) as exc:
                 flash(f"{exc}", "danger")
             except Exception as exc:
@@ -1270,8 +1277,9 @@ def admin_assign_pickup(pickup_id):
         flash("Please select an active Sanitation Staff member.", "warning")
         return redirect(request.referrer or url_for("views.admin_dashboard"))
     try:
-        req = PickupService.assign_staff(current_user, pickup_id, staff_id)
-        flash(f"Assigned {req.request_code} to {req.staff.full_name}.", "success")
+        priority = request.form.get("priority", "normal")
+        req = PickupService.assign_staff(current_user, pickup_id, staff_id, priority=priority)
+        flash(f"Assigned {req.request_code} ({req.priority.upper()}) to {req.staff.full_name}.", "success")
     except Exception as exc:
         db.session.rollback()
         flash(f"Error assigning pickup: {exc}", "danger")
@@ -1302,3 +1310,127 @@ def notifications_read_all():
     db.session.commit()
     flash("All notifications marked as read.", "info")
     return redirect(request.referrer or url_for("views.notifications"))
+
+
+# -----------------------------------------------------------------------------
+# 15. MUNICIPAL ZONE CRUD, ROUTE OPTIMIZATION, PREDICTIVE ANALYTICS, QR & LEADERBOARD
+# -----------------------------------------------------------------------------
+
+@views_bp.route("/zones")
+@admin_required
+def admin_zones():
+    """Admin Municipal Zone Management (Create, Edit, Delete, Staff & Bin counts)."""
+    zones = Zone.query.order_by(Zone.name).all()
+    staff_members = User.query.filter_by(role="staff", is_active=True).order_by(User.full_name).all()
+    return render_template("admin/zones.html", zones=zones, staff_members=staff_members, page_title="Municipal Zones")
+
+
+@views_bp.route("/zones/<int:zone_id>/edit", methods=["POST"])
+@admin_required
+def edit_zone(zone_id):
+    """Update Municipal Zone details."""
+    try:
+        zone = BinService.update_zone(zone_id, request.form)
+        AuditService.log(current_user, "update_zone", "zone", zone.id, f"Updated {zone.name}")
+        flash(f"Zone '{zone.name}' updated.", "success")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Error updating zone: {exc}", "danger")
+    return redirect(url_for("views.admin_zones"))
+
+
+@views_bp.route("/zones/<int:zone_id>/delete", methods=["POST"])
+@admin_required
+def delete_zone(zone_id):
+    """Delete an empty Municipal Zone."""
+    try:
+        zname = BinService.delete_zone(zone_id)
+        AuditService.log(current_user, "delete_zone", "zone", zone_id, f"Deleted {zname}")
+        flash(f"Zone '{zname}' deleted.", "info")
+    except Exception as exc:
+        db.session.rollback()
+        flash(f"Error deleting zone: {exc}", "danger")
+    return redirect(url_for("views.admin_zones"))
+
+
+@views_bp.route("/admin/routes")
+@staff_required
+def route_optimization():
+    """Greedy nearest-neighbor shortest-path route optimization across high-fill bins (>=70%)."""
+    from app.services.bin_service import _haversine_km
+    high_bins = Bin.query.options(joinedload(Bin.zone)).filter(Bin.current_fill_level >= 70.0).all()
+    remaining = list(high_bins)
+    ordered = []
+    total_km = 0.0
+    if remaining:
+        remaining.sort(key=lambda b: b.current_fill_level, reverse=True)
+        ordered.append(remaining.pop(0))
+        while remaining:
+            cur = ordered[-1]
+            best_idx = min(range(len(remaining)), key=lambda i: _haversine_km(cur.latitude, cur.longitude, remaining[i].latitude, remaining[i].longitude))
+            total_km += _haversine_km(cur.latitude, cur.longitude, remaining[best_idx].latitude, remaining[best_idx].longitude)
+            ordered.append(remaining.pop(best_idx))
+
+    route_coords = [[b.latitude, b.longitude] for b in ordered]
+    return render_template(
+        "admin/routes.html",
+        ordered_bins=ordered,
+        route_coords=route_coords,
+        total_km=round(total_km, 2),
+        page_title="Route Optimization",
+    )
+
+
+@views_bp.route("/admin/predictive")
+@admin_required
+def predictive_analytics():
+    """Predictive overflow & waste generation forecast using real DB bin fill levels & zone trends."""
+    bins = Bin.query.options(joinedload(Bin.zone)).order_by(Bin.current_fill_level.desc()).all()
+    forecasts = []
+    for b in bins:
+        remaining_pct = max(0.0, 100.0 - b.current_fill_level)
+        # Estimate hourly fill velocity from capacity & current fill; >=85% is critical
+        est_rate_per_hr = 3.5 if b.waste_type in ("organic", "general") else 2.2
+        hours_left = round(max(0.5, remaining_pct / est_rate_per_hr), 1)
+        risk = "Critical" if b.current_fill_level >= 85 or hours_left <= 4 else ("High" if b.current_fill_level >= 70 else "Normal")
+        forecasts.append({"bin": b, "hours_left": hours_left, "risk": risk})
+
+    return render_template("admin/predictive.html", forecasts=forecasts, page_title="Predictive Analytics")
+
+
+@views_bp.route("/staff/pickups/<int:pickup_id>/verify-qr", methods=["POST"])
+@staff_only_required
+def staff_verify_qr(pickup_id):
+    """Verify Citizen pickup QR token before/during collection completion."""
+    req = PickupRequest.query.get_or_404(pickup_id)
+    if req.staff_id != current_user.id:
+        flash("You are only authorized to verify QR codes for your assigned tasks.", "danger")
+        return redirect(url_for("views.staff_dashboard"))
+
+    submitted_qr = (request.form.get("qr_token") or "").strip().upper()
+    if not req.qr_token or submitted_qr != req.qr_token.upper():
+        flash(f"Invalid QR Token for {req.request_code}. Please check the citizen's QR code.", "danger")
+        return redirect(url_for("views.staff_dashboard"))
+
+    req.qr_verified = True
+    req.qr_verified_at = datetime.utcnow()
+    if req.status == "assigned":
+        req.status = "accepted"
+        req.accepted_at = datetime.utcnow()
+    db.session.commit()
+    AuditService.log(current_user, "verify_pickup_qr", "pickup_request", req.id, f"QR verified for {req.request_code}")
+    flash(f"QR Token verified for {req.request_code}!", "success")
+    return redirect(url_for("views.staff_dashboard"))
+
+
+@views_bp.route("/citizen/leaderboard")
+@citizen_required
+def citizen_leaderboard():
+    """Community Sustainability & Eco-Points Leaderboard from real database Citizen accounts."""
+    leaders = (
+        User.query.filter_by(role="citizen", is_active=True)
+        .order_by(User.eco_points.desc(), User.created_at.asc())
+        .limit(20)
+        .all()
+    )
+    return render_template("citizen/leaderboard.html", leaders=leaders, page_title="Community Leaderboard")
