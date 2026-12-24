@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <title>Register Citizen Account | ECO-SMART</title>
+  <title>Create Account | ECO-SMART</title>
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -49,16 +49,25 @@
   {% endwith %}
 
   <div class="auth-card">
+    {% set active_role = selected_role or 'citizen' %}
     <div class="text-center mb-4">
       <div class="brand-icon-box mx-auto mb-2" style="width: 44px; height: 44px; font-size: 1.3rem;">
         <i class="bi bi-person-plus"></i>
       </div>
-      <h4 class="fw-bold mb-1">Create Citizen Profile</h4>
-      <p class="text-muted small">Join your municipality's smart segregation initiative</p>
+      <h4 class="fw-bold mb-1" id="registerTitle">Create {{ active_role.capitalize() }} Account</h4>
+      <p class="text-muted small">Select your role and register your ECO-SMART account</p>
     </div>
 
     <form method="POST" action="{{ url_for('auth.register') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="mb-3">
+        <label class="form-label-custom" for="roleSelect">Account Role *</label>
+        <select class="form-control-custom" id="roleSelect" name="role" onchange="updateRegisterRoleUI(this.value)" required>
+          <option value="citizen" {% if active_role == 'citizen' %}selected{% endif %}>Citizen</option>
+          <option value="staff" {% if active_role == 'staff' %}selected{% endif %}>Staff (Waste Collector)</option>
+          <option value="admin" {% if active_role == 'admin' %}selected{% endif %}>Admin (Municipal Controller)</option>
+        </select>
+      </div>
       <div class="row g-2 mb-3">
         <div class="col-md-6">
           <label class="form-label-custom" for="username">Username *</label>
@@ -102,8 +111,8 @@
         </div>
       </div>
 
-      <button type="submit" class="btn btn-emerald w-100 py-2 justify-content-center">
-        <i class="bi bi-check-circle"></i> Create Citizen Account
+      <button type="submit" id="registerSubmitBtn" class="btn btn-emerald w-100 py-2 justify-content-center">
+        <i class="bi bi-check-circle"></i> Create {{ active_role.capitalize() }} Account
       </button>
     </form>
 
@@ -115,5 +124,13 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  function updateRegisterRoleUI(role) {
+    const labelMap = { citizen: 'Citizen', staff: 'Staff', admin: 'Admin' };
+    const lbl = labelMap[role] || 'Citizen';
+    document.getElementById('registerTitle').textContent = 'Create ' + lbl + ' Account';
+    document.getElementById('registerSubmitBtn').innerHTML = '<i class="bi bi-check-circle"></i> Create ' + lbl + ' Account';
+  }
+</script>
 </body>
 </html>

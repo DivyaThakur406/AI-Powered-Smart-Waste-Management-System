@@ -219,13 +219,17 @@ def login(portal_role=None):
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
+@auth_bp.route("/register/<role_arg>", methods=["GET", "POST"])
 @rate_limit(max_requests=15, window_seconds=60, methods=("POST",))
-def register():
-    """Citizen self-registration view with input validation."""
+def register(role_arg=None):
+    """Multi-role registration view supporting Citizen, Staff, and Admin accounts."""
     if current_user.is_authenticated:
-        return redirect(url_for("views.dashboard"))
+        return _redirect_for_role(current_user)
 
     zones = Zone.query.all()
+    selected_role = (request.form.get("role") or role_arg or request.args.get("role") or "citizen").strip().lower()
+    if selected_role not in ("citizen", "staff", "admin"):
+        selected_role = "citizen"
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -240,49 +244,57 @@ def register():
         valid_u, err_u = User.validate_username(username)
         if not valid_u:
             flash(err_u, "danger")
-            return render_template("auth/register.html", zones=zones)
+            return render_template("auth/register.html", zones=zones, selected_role=selected_role)
 
         valid_e, err_e = User.validate_email(email)
         if not valid_e:
             flash(err_e, "danger")
-            return render_template("auth/register.html", zones=zones)
+            return render_template("auth/register.html", zones=zones, selected_role=selected_role)
 
         valid_p, err_p = User.validate_password(password)
         if not valid_p:
             flash(err_p, "danger")
-            return render_template("auth/register.html", zones=zones)
+            return render_template("auth/register.html", zones=zones, selected_role=selected_role)
 
         if password != confirm_password:
             flash("Passwords do not match.", "danger")
-            return render_template("auth/register.html", zones=zones)
+            return render_template("auth/register.html", zones=zones, selected_role=selected_role)
 
         if User.query.filter_by(username=username).first():
             flash("Username is already taken. Please choose another.", "danger")
-            return render_template("auth/register.html", zones=zones)
+            return render_template("auth/register.html", zones=zones, selected_role=selected_role)
 
         if User.query.filter_by(email=email).first():
             flash("Email address is already registered. Please sign in.", "warning")
-            return render_template("auth/register.html", zones=zones)
+            return render_template("auth/register.html", zones=zones, selected_role=selected_role)
 
-        # 2. Persist new citizen account
+        resolved_zone_id = int(zone_id) if zone_id else None
+        if selected_role == "staff" and resolved_zone_id is None and zones:
+            resolved_zone_id = zones[0].id
+
+        # 2. Persist new account for selected role
         new_user = User(
             username=username,
             email=email,
             full_name=full_name or username,
             phone=phone,
-            role="citizen",
-            zone_id=int(zone_id) if zone_id else None,
+            role=selected_role,
+            zone_id=resolved_zone_id,
+            shift_status="on_duty",
             is_active=True,
         )
         new_user.set_password(password)
         db.session.add(new_user)
         db.session.commit()
 
+        _clear_auth_session()
         login_user(new_user)
-        flash("Registration successful! Welcome to ECO-SMART.", "success")
-        return redirect(url_for("views.citizen_dashboard"))
+        session["user_id"] = new_user.id
+        session["user_role"] = new_user.role
+        flash(f"{selected_role.capitalize()} registration successful! Welcome to ECO-SMART.", "success")
+        return _redirect_for_role(new_user)
 
-    return render_template("auth/register.html", zones=zones)
+    return render_template("auth/register.html", zones=zones, selected_role=selected_role)
 
 
 @auth_bp.route("/switch-role/<role>")

@@ -283,7 +283,7 @@ def api_citizen_dashboard():
         "total_scans": data["total_scans"],
         "diverted_kg": data["diverted_kg"],
         "co2_saved_kg": data["co2_saved_kg"],
-        "eco_points": data["eco_points"],
+        "completed_pickups_count": data["completed_pickups_count"],
         "scan_breakdown": data["scan_breakdown"],
         "pickups": [p.to_dict() for p in data["my_pickups"]],
     }), 200

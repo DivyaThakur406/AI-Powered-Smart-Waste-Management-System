@@ -125,7 +125,7 @@
       {% if active_portal == 'admin' %}
         <i class="bi bi-shield-check text-warning me-1"></i> Municipal Administrator Control Panel Access
       {% elif active_portal == 'staff' %}
-        <i class="bi bi-geo-alt text-info me-1"></i> Authorized Sanitation Collector Field Portal (Admin-issued accounts)
+        <i class="bi bi-geo-alt text-info me-1"></i> Sanitation Collector Field Operations Portal
       {% else %}
         <i class="bi bi-leaf text-emerald-400 me-1"></i> Citizen Eco Portal — AI Waste Scanner, Pickups &amp; Recycling Stats
       {% endif %}
@@ -157,9 +157,6 @@
           <input class="form-check-input" type="checkbox" name="remember" id="remember">
           <label class="form-check-label text-muted small" for="remember">Remember me</label>
         </div>
-        <span class="text-muted" style="font-size: 0.72rem;" id="staffHint">
-          {% if active_portal == 'staff' %}Staff accounts are created by Admin{% endif %}
-        </span>
       </div>
 
       <button type="submit" id="loginSubmitBtn" class="btn btn-emerald w-100 py-2 justify-content-center">
@@ -168,8 +165,10 @@
     </form>
 
     <div class="mt-4 text-center" id="registerPrompt">
-      <span class="text-muted small">New citizen? </span>
-      <a href="{{ url_for('auth.register') }}" class="text-emerald-400 text-decoration-none small fw-semibold">Register Citizen Account</a>
+      <span class="text-muted small">New to ECO-SMART? </span>
+      <a href="{{ url_for('auth.register', role=active_portal) }}" id="registerRoleLink" class="text-emerald-400 text-decoration-none small fw-semibold">
+        Create {{ active_portal.capitalize() }} Account
+      </a>
     </div>
   </div>
 </div>
@@ -178,7 +177,7 @@
 <script>
   const portalDescriptions = {
     citizen: '<i class="bi bi-leaf text-emerald-400 me-1"></i> Citizen Eco Portal — AI Waste Scanner, Pickups &amp; Recycling Stats',
-    staff: '<i class="bi bi-geo-alt text-info me-1"></i> Authorized Sanitation Collector Field Portal (Admin-issued accounts)',
+    staff: '<i class="bi bi-geo-alt text-info me-1"></i> Sanitation Collector Field Operations Portal',
     admin: '<i class="bi bi-shield-check text-warning me-1"></i> Municipal Administrator Control Panel Access'
   };
   function selectPortal(role) {
@@ -187,10 +186,14 @@
     });
     document.getElementById('portalRoleInput').value = role;
     document.getElementById('portalBanner').innerHTML = portalDescriptions[role] || portalDescriptions.citizen;
-    document.getElementById('staffHint').textContent = role === 'staff' ? 'Staff accounts are created by Admin' : '';
-    document.getElementById('registerPrompt').style.display = role === 'citizen' ? 'block' : 'none';
     const labelMap = { citizen: 'Citizen', staff: 'Staff', admin: 'Admin' };
-    document.getElementById('loginSubmitBtn').innerHTML = '<i class="bi bi-box-arrow-in-right"></i> Sign In to ' + (labelMap[role] || 'Citizen') + ' Dashboard';
+    const roleLabel = labelMap[role] || 'Citizen';
+    document.getElementById('loginSubmitBtn').innerHTML = '<i class="bi bi-box-arrow-in-right"></i> Sign In to ' + roleLabel + ' Dashboard';
+    const regLink = document.getElementById('registerRoleLink');
+    if (regLink) {
+      regLink.href = "{{ url_for('auth.register') }}?role=" + role;
+      regLink.textContent = "Create " + roleLabel + " Account";
+    }
   }
 </script>
 </body>

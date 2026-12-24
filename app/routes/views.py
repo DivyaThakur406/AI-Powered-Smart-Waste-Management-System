@@ -1661,10 +1661,9 @@ def citizen_api_charts():
         "values": [int(r[1]) for r in scan_rows],
     }
 
-    # 2. Monthly personal recycling contribution (actual_weight_kg) & reward points trend
+    # 2. Monthly personal recycling contribution (actual_weight_kg)
     month_keys = _last_n_month_keys(6)
     month_kg = {k: 0.0 for k, _ in month_keys}
-    month_pts = {k: 0 for k, _ in month_keys}
     cutoff = datetime.strptime(month_keys[0][0] + "-01", "%Y-%m-%d")
 
     my_completed = PickupRequest.query.filter(
@@ -1678,23 +1677,11 @@ def citizen_api_charts():
             mk = dt.strftime("%Y-%m")
             if mk in month_kg:
                 month_kg[mk] += float(p.actual_weight_kg or 0.0)
-                month_pts[mk] += 25
 
-    my_scans = ClassificationLog.query.filter(
-        ClassificationLog.user_id == current_user.id,
-        ClassificationLog.created_at >= cutoff,
-    ).all()
-    for s in my_scans:
-        if s.created_at:
-            mk = s.created_at.strftime("%Y-%m")
-            if mk in month_pts:
-                month_pts[mk] += 15
-
-    has_monthly = any(v > 0 for v in month_kg.values()) or any(v > 0 for v in month_pts.values())
+    has_monthly = any(v > 0 for v in month_kg.values())
     monthly_recycling = {
         "labels": [label for _, label in month_keys] if has_monthly else [],
         "weight_kg": [round(month_kg[k], 2) for k, _ in month_keys] if has_monthly else [],
-        "points": [month_pts[k] for k, _ in month_keys] if has_monthly else [],
     }
 
     return jsonify({

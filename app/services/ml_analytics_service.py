@@ -64,7 +64,6 @@ class MLAnalyticsService:
         projected_next_pickup_kg = max(0.5, float(model.predict(next_x)[0]))
         avg_monthly_pickups = max(1.0, len(completed) / max(1.0, ((datetime.utcnow() - (completed[0].created_at or datetime.utcnow())).days / 30.0)))
         projected_monthly_kg = round(projected_next_pickup_kg * min(4.0, avg_monthly_pickups), 2)
-        projected_monthly_points = int(round(min(4.0, avg_monthly_pickups) * 25))
 
         return {
             "unlocked": True,
@@ -74,7 +73,6 @@ class MLAnalyticsService:
             "r2": round(r2, 3),
             "projected_next_pickup_kg": round(projected_next_pickup_kg, 2),
             "projected_monthly_kg": projected_monthly_kg,
-            "projected_monthly_points": projected_monthly_points,
             "trained_at": datetime.utcnow().isoformat(),
         }
 

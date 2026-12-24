@@ -357,7 +357,7 @@ class StatsService:
         # Conservative estimate: 0.4 kg per scanned item + completed pickup kg; ~1.8 kg CO2e saved per kg diverted
         diverted_kg = round(completed_pickup_kg + (recyclable_scans + organic_scans) * 0.4, 1)
         co2_saved_kg = round(diverted_kg * 1.8, 1)
-        eco_points = int(total_scans_all * 10 + len([p for p in my_pickups if p.status == "completed"]) * 50 + len(my_reports) * 15)
+        completed_pickups_count = len([p for p in my_pickups if p.status == "completed"])
 
         my_notifications = Notification.query.filter_by(user_id=user.id).order_by(Notification.created_at.desc()).limit(6).all() if user else []
         zones = Zone.query.order_by(Zone.name).all()
@@ -375,7 +375,7 @@ class StatsService:
             "organic_scans": organic_scans,
             "diverted_kg": diverted_kg,
             "co2_saved_kg": co2_saved_kg,
-            "eco_points": eco_points,
+            "completed_pickups_count": completed_pickups_count,
             "my_notifications": my_notifications,
             "zones": zones,
         }
