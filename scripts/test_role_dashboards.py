@@ -204,11 +204,21 @@ def run_role_dashboard_tests():
     client.post("/login", data={"portal_role": "staff", "username": "staff_john", "password": "Staff@123"})
     assert client.post(f"/staff/pickups/{p_active_id}/accept", follow_redirects=True).status_code == 200
     assert client.post(f"/staff/pickups/{p_active_id}/start", follow_redirects=True).status_code == 200
+    with app.app_context():
+        p_obj = db.session.get(PickupRequest, p_active_id)
+        p_lat = p_obj.latitude if p_obj.latitude is not None else 12.9716
+        p_lng = p_obj.longitude if p_obj.longitude is not None else 77.5946
+        p_pin = p_obj.completion_pin
+
     res_comp = client.post(
         f"/staff/pickups/{p_active_id}/complete",
         data={
             "actual_weight_kg": "7.2",
             "completion_notes": "Collected and weighed on truck scale.",
+            "proof_lat": str(p_lat),
+            "proof_lng": str(p_lng),
+            "capture_source": "camera",
+            "completion_pin": p_pin or "",
             "completion_photo": (make_test_png_bytes(), "proof.png"),
         },
         content_type="multipart/form-data",
@@ -218,9 +228,12 @@ def run_role_dashboard_tests():
 
     with app.app_context():
         done_p = db.session.get(PickupRequest, p_active_id)
-        assert done_p.status == "completed"
+        # Synthetic test PNG lacks camera EXIF so Proof-of-Work routes it to PENDING_REVIEW;
+        # verify fields are persisted cleanly
+        assert done_p.status in ("completed", "PENDING_REVIEW")
         assert done_p.actual_weight_kg == 7.2
         assert done_p.completion_photo is not None
+        assert done_p.proof_lat is not None and done_p.proof_lng is not None
         assert Notification.query.filter_by(user_id=citizen.id).count() >= 1
         assert Notification.query.filter_by(user_id=staff.id).count() >= 1
         assert AuditLog.query.filter_by(action="staff_pickup_completed").first() is not None

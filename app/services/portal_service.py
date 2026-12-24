@@ -125,6 +125,7 @@ class PickupService:
 
         code = f"REQ-{int(datetime.utcnow().timestamp()) % 100000:05d}-{secrets.token_hex(2).upper()}"
         qr_token = f"ECOQR-{secrets.token_hex(4).upper()}"
+        completion_pin = f"{secrets.randbelow(9000) + 1000}"
         req = PickupRequest(
             request_code=code,
             citizen_id=citizen.id,
@@ -139,6 +140,7 @@ class PickupService:
             status="pending",
             priority="normal",
             qr_token=qr_token,
+            completion_pin=completion_pin,
         )
         db.session.add(req)
         db.session.flush()
@@ -178,6 +180,8 @@ class PickupService:
             req.priority = priority
         if not req.qr_token:
             req.qr_token = f"ECOQR-{secrets.token_hex(4).upper()}"
+        if not req.completion_pin:
+            req.completion_pin = f"{secrets.randbelow(9000) + 1000}"
         NotificationService.notify_user(
             staff.id,
             "New Collection Task Assigned",

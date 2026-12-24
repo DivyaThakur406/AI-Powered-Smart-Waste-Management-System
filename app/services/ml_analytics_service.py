@@ -299,7 +299,7 @@ class MLAnalyticsService:
 
         flagged_pickups = []
         for p in pickups:
-            if p.needs_admin_review or p.id in anomaly_ids:
+            if p.needs_admin_review or p.status == "PENDING_REVIEW" or p.id in anomaly_ids:
                 reasons = []
                 if p.proof_authenticity_reasons:
                     reasons.append(p.proof_authenticity_reasons)
@@ -309,9 +309,12 @@ class MLAnalyticsService:
                     "type": "pickup_proof",
                     "id": p.id,
                     "code": p.request_code,
+                    "status": p.status,
                     "user": p.staff.full_name if p.staff else "Staff",
+                    "distance_m": p.distance_from_target_m,
+                    "predicted_waste_class": p.proof_predicted_category,
                     "authenticity_score": p.proof_authenticity_score,
-                    "authenticity_label": p.proof_authenticity_label or ("ANOMALY_OUTLIER" if p.id in anomaly_ids else "REVIEW_REQUIRED"),
+                    "authenticity_label": p.proof_authenticity_label or ("ANOMALY_OUTLIER" if p.id in anomaly_ids else "PENDING_REVIEW"),
                     "reasons": "; ".join(reasons) or "Flagged for admin review",
                     "created_at": (p.completed_at or p.created_at).strftime("%d %b %Y, %H:%M"),
                 })

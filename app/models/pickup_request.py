@@ -27,6 +27,11 @@ class PickupRequest(db.Model):
     qr_token = db.Column(db.String(32), nullable=True, index=True)
     qr_verified = db.Column(db.Boolean, nullable=False, default=False)
     qr_verified_at = db.Column(db.DateTime, nullable=True)
+    completion_pin = db.Column(db.String(8), nullable=True)
+    pin_verified = db.Column(db.Boolean, nullable=False, default=False)
+    proof_lat = db.Column(db.Float, nullable=True)
+    proof_lng = db.Column(db.Float, nullable=True)
+    distance_from_target_m = db.Column(db.Float, nullable=True)
     provenance = db.Column(db.String(20), nullable=False, default="USER_SUBMITTED")
     # Lifecycle: 'pending' -> 'assigned' -> 'accepted' -> 'in_progress' -> 'completed' | 'missed' | 'cancelled'
     completion_photo = db.Column(db.String(255), nullable=True)
@@ -77,6 +82,15 @@ class PickupRequest(db.Model):
             "qr_token": self.qr_token,
             "qr_verified": self.qr_verified,
             "qr_verified_at": self.qr_verified_at.isoformat() if self.qr_verified_at else None,
+            "completion_pin": self.completion_pin,
+            "pin_verified": self.pin_verified,
+            "proof_lat": self.proof_lat,
+            "proof_lng": self.proof_lng,
+            "distance_from_target_m": round(self.distance_from_target_m, 1) if self.distance_from_target_m is not None else None,
+            "authenticity_score": self.proof_authenticity_score,
+            "authenticity_label": self.proof_authenticity_label,
+            "predicted_waste_class": self.proof_predicted_category,
+            "needs_admin_review": self.needs_admin_review,
             "completion_photo": self.completion_photo,
             "completion_notes": self.completion_notes,
             "accepted_at": self.accepted_at.isoformat() if self.accepted_at else None,

@@ -823,11 +823,25 @@ document.addEventListener("DOMContentLoaded", function () {
         if (rq.length === 0) {
           rqEl.innerHTML = `<div class="text-center py-4 text-muted">No flagged uploads or anomalies detected.</div>`;
         } else {
+          const csrfMeta = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
           rqEl.innerHTML = rq.map(item =>
             `<div class="p-2 mb-2 rounded bg-surface border border-danger border-opacity-25">
-              <div class="d-flex justify-content-between"><strong>${item.code}</strong><span class="badge bg-warning text-dark">${item.authenticity_label}</span></div>
-              <div class="text-muted">${item.user} &bull; ${item.created_at}</div>
+              <div class="d-flex justify-content-between"><strong>${item.code}</strong><span class="badge bg-warning text-dark">${item.status || item.authenticity_label}</span></div>
+              <div class="text-muted">${item.user} &bull; ${item.created_at}${item.distance_m != null ? ' &bull; ' + item.distance_m + 'm' : ''}</div>
               <div class="text-danger mt-1" style="font-size:0.75rem;">${item.reasons}</div>
+              ${item.type === 'pickup_proof' && item.status === 'PENDING_REVIEW' ? `
+              <div class="d-flex gap-2 mt-2">
+                <form method="POST" action="/admin/pickups/${item.id}/review" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="${csrfMeta}">
+                  <input type="hidden" name="decision" value="approve">
+                  <button type="submit" class="btn btn-sm btn-success py-0 px-2">Approve</button>
+                </form>
+                <form method="POST" action="/admin/pickups/${item.id}/review" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="${csrfMeta}">
+                  <input type="hidden" name="decision" value="reject">
+                  <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">Reject</button>
+                </form>
+              </div>` : ''}
             </div>`
           ).join("");
         }

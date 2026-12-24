@@ -244,6 +244,9 @@
                 {% if p.qr_token %}
                 <br><small class="font-mono text-emerald-400">QR: {{ p.qr_token }}{% if p.qr_verified %} &check;{% endif %}</small>
                 {% endif %}
+                {% if p.completion_pin %}
+                <br><span class="badge bg-info text-dark mt-1">PIN: {{ p.completion_pin }}{% if p.pin_verified %} &check;{% endif %}</span>
+                {% endif %}
               </td>
               <td>
                 <span class="badge bg-surface text-capitalize">{{ p.waste_category }}</span>

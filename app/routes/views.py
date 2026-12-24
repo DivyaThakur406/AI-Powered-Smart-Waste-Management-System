@@ -1252,60 +1252,162 @@ def staff_start_pickup(pickup_id):
 @views_bp.route("/staff/pickups/<int:pickup_id>/complete", methods=["POST"])
 @staff_only_required
 def staff_complete_pickup(pickup_id):
-    """Sanitation Staff completes an assigned pickup with collected weight and optional photo proof."""
+    """Sanitation Staff completes an assigned pickup gated by GPS geofence, live camera photo, AI check, and Citizen PIN."""
     try:
+        req = db.session.get(PickupRequest, pickup_id)
+        if not req:
+            raise ValueError("Pickup request not found.")
+        if req.staff_id != current_user.id:
+            raise PermissionError("You are only authorized to update tasks assigned to you.")
+        if req.status in ("completed", "cancelled"):
+            raise ValueError(f"Pickup {req.request_code} is already {req.status}.")
+
+        # 1. Require Live GPS Coordinates
+        raw_lat = request.form.get("proof_lat")
+        raw_lng = request.form.get("proof_lng")
+        try:
+            proof_lat = float(raw_lat) if raw_lat not in (None, "") else current_user.last_lat
+            proof_lng = float(raw_lng) if raw_lng not in (None, "") else current_user.last_lng
+        except (TypeError, ValueError):
+            proof_lat = proof_lng = None
+
+        if proof_lat is None or proof_lng is None or not (-90.0 <= proof_lat <= 90.0 and -180.0 <= proof_lng <= 180.0):
+            flash("Live GPS coordinates are required to complete a pickup. Please enable GPS and try again.", "danger")
+            return redirect(url_for("views.staff_dashboard"))
+
+        # 2. Require Proof Photo
+        photo_file = request.files.get("completion_photo")
+        if not photo_file or not photo_file.filename:
+            flash("A live camera proof photograph is required to complete this pickup.", "danger")
+            return redirect(url_for("views.staff_dashboard"))
+
+        capture_source = (request.form.get("capture_source") or "upload").strip().lower()
+        review_reasons = []
+
+        # 3. GPS Geofence Check (<= 100 meters)
+        target_lat = req.latitude if req.latitude is not None else (req.zone.center_lat if req.zone else None)
+        target_lng = req.longitude if req.longitude is not None else (req.zone.center_lng if req.zone else None)
+        distance_m = None
+        if target_lat is not None and target_lng is not None:
+            from app.services.ml_analytics_service import haversine_km
+            distance_m = round(haversine_km(proof_lat, proof_lng, target_lat, target_lng) * 1000.0, 1)
+            if distance_m > 100.0:
+                review_reasons.append(f"GPS geofence exceeded ({distance_m:.1f}m > 100m allowed)")
+
+        # 4. Citizen 4-digit Completion PIN Check
+        submitted_pin = (request.form.get("completion_pin") or "").strip()
+        if req.completion_pin:
+            if submitted_pin and submitted_pin == req.completion_pin:
+                req.pin_verified = True
+            else:
+                req.pin_verified = False
+                review_reasons.append("Citizen 4-digit completion PIN missing or mismatched")
+
+        # 5. Save photo, weight, and run Authenticity + MobileNetV2 ONNX checks
         req = PickupService.update_staff_status(
             current_user,
             pickup_id,
             "completed",
             actual_weight=request.form.get("actual_weight_kg"),
             notes=request.form.get("completion_notes"),
-            photo_file=request.files.get("completion_photo"),
+            photo_file=photo_file,
         )
-        if req.completion_photo:
-            col_folder = current_app.config.get("COLLECTION_UPLOADS")
-            if col_folder:
-                proof_path = Path(col_folder) / req.completion_photo
-                if proof_path.exists():
-                    auth_res = verify_image_authenticity(
-                        proof_path,
-                        capture_source=(request.form.get("capture_source") or "upload").strip().lower(),
-                        capture_lat=current_user.last_lat,
-                        capture_lng=current_user.last_lng,
-                    )
-                    req.proof_sha256 = auth_res["sha256"]
-                    req.proof_phash = auth_res["phash"]
-                    req.proof_authenticity_score = auth_res["authenticity_score"]
-                    req.proof_authenticity_label = auth_res["authenticity_label"]
-                    req.proof_authenticity_reasons = auth_res["reasons_text"]
-                    review_reasons = []
-                    if auth_res["needs_admin_review"]:
-                        review_reasons.append(f"{auth_res['authenticity_label']}: {auth_res['reasons_text']}")
-                    try:
-                        ai_proof = AIService.classify_saved_image(proof_path)
-                        req.proof_predicted_category = ai_proof["category"]
-                        req_cat = (req.waste_category or "").strip().lower()
-                        ai_stream = (ai_proof.get("stream") or "").strip().lower()
-                        if req_cat and ai_proof["category"] != req_cat and req_cat not in ai_stream:
-                            review_reasons.append(
-                                f"Proof category mismatch (expected {req_cat}, AI detected {ai_proof['category']} {ai_proof['confidence']}%)"
-                            )
-                    except Exception:
-                        pass
-                    if review_reasons:
-                        req.needs_admin_review = True
-                        req.proof_authenticity_reasons = "; ".join(review_reasons)
-                    db.session.commit()
-        if req.needs_admin_review:
-            flash(f"Pickup {req.request_code} completed, but proof was flagged for Admin Review: {req.proof_authenticity_reasons}", "warning")
+        req.proof_lat = proof_lat
+        req.proof_lng = proof_lng
+        req.distance_from_target_m = distance_m
+        current_user.last_lat = proof_lat
+        current_user.last_lng = proof_lng
+        current_user.last_gps_at = datetime.utcnow()
+
+        if capture_source != "camera":
+            review_reasons.append("Proof photo was not captured via live device camera")
+
+        col_folder = current_app.config.get("COLLECTION_UPLOADS")
+        if col_folder and req.completion_photo:
+            proof_path = Path(col_folder) / req.completion_photo
+            if proof_path.exists():
+                auth_res = verify_image_authenticity(
+                    proof_path,
+                    capture_source=capture_source,
+                    capture_lat=proof_lat,
+                    capture_lng=proof_lng,
+                )
+                req.proof_sha256 = auth_res["sha256"]
+                req.proof_phash = auth_res["phash"]
+                req.proof_authenticity_score = auth_res["authenticity_score"]
+                req.proof_authenticity_label = auth_res["authenticity_label"]
+                if auth_res["needs_admin_review"]:
+                    review_reasons.append(f"{auth_res['authenticity_label']}: {auth_res['reasons_text']}")
+                try:
+                    ai_proof = AIService.classify_saved_image(proof_path)
+                    req.proof_predicted_category = ai_proof["category"]
+                    req_cat = (req.waste_category or "").strip().lower()
+                    ai_stream = (ai_proof.get("stream") or "").strip().lower()
+                    if req_cat and ai_proof["category"] != req_cat and req_cat not in ai_stream:
+                        review_reasons.append(
+                            f"Waste class mismatch (expected {req_cat}, AI detected {ai_proof['category']} {ai_proof['confidence']}%)"
+                        )
+                except Exception:
+                    pass
+
+        # 6. Rapid consecutive completion check (< 120 seconds since last completed pickup by same staff)
+        recent_other = (
+            PickupRequest.query.filter(
+                PickupRequest.staff_id == current_user.id,
+                PickupRequest.id != req.id,
+                PickupRequest.status.in_(["completed", "PENDING_REVIEW"]),
+                PickupRequest.completed_at >= datetime.utcnow() - timedelta(seconds=120),
+            )
+            .first()
+        )
+        if recent_other:
+            review_reasons.append(f"Rapid consecutive completion (<2 min after {recent_other.request_code})")
+
+        if review_reasons:
+            req.status = "PENDING_REVIEW"
+            req.needs_admin_review = True
+            req.proof_authenticity_reasons = "; ".join(review_reasons)
+            NotificationService.notify_admins(
+                "Pickup Flagged for Proof-of-Work Review",
+                f"{req.request_code} by {current_user.full_name} requires review: {req.proof_authenticity_reasons}",
+                category="alert",
+                link="/admin/dashboard",
+            )
+            db.session.commit()
+            flash(f"Pickup {req.request_code} routed to PENDING_REVIEW: {req.proof_authenticity_reasons}", "warning")
         else:
-            flash(f"Pickup {req.request_code} completed ({req.actual_weight_kg:.1f} kg)!", "success")
+            req.needs_admin_review = False
+            req.proof_authenticity_reasons = "All Proof-of-Work checks passed"
+            db.session.commit()
+            flash(f"Pickup {req.request_code} verified and completed ({req.actual_weight_kg:.1f} kg)!", "success")
     except PermissionError as exc:
         flash(str(exc), "danger")
     except Exception as exc:
         db.session.rollback()
         flash(f"Error completing pickup: {exc}", "danger")
     return redirect(url_for("views.staff_dashboard"))
+
+
+@views_bp.route("/admin/pickups/<int:pickup_id>/review", methods=["POST"])
+@admin_required
+def admin_review_pickup(pickup_id):
+    """Admin approves or rejects a PENDING_REVIEW pickup."""
+    req = PickupRequest.query.get_or_404(pickup_id)
+    decision = (request.form.get("decision") or "").strip().lower()
+    if decision == "approve":
+        req.status = "completed"
+        req.needs_admin_review = False
+        db.session.commit()
+        AuditService.log(current_user, "admin_approve_pickup", "pickup_request", req.id, f"Approved {req.request_code}")
+        flash(f"Pickup {req.request_code} approved as COMPLETED.", "success")
+    elif decision == "reject":
+        req.status = "assigned"
+        req.needs_admin_review = False
+        req.completed_at = None
+        db.session.commit()
+        AuditService.log(current_user, "admin_reject_pickup", "pickup_request", req.id, f"Rejected proof for {req.request_code}")
+        flash(f"Pickup {req.request_code} returned to Staff for re-collection.", "warning")
+    return redirect(url_for("views.admin_dashboard"))
 
 
 @views_bp.route("/staff/pickups/<int:pickup_id>/miss", methods=["POST"])

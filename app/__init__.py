@@ -114,6 +114,11 @@ def create_app(config_name: str = None) -> Flask:
                 db.session.execute(sa_text("ALTER TABLE pickup_requests ADD COLUMN qr_verified_at DATETIME"))
                 db.session.commit()
             for col_name, col_def in [
+                ("completion_pin", "VARCHAR(8)"),
+                ("pin_verified", "BOOLEAN NOT NULL DEFAULT 0"),
+                ("proof_lat", "FLOAT"),
+                ("proof_lng", "FLOAT"),
+                ("distance_from_target_m", "FLOAT"),
                 ("proof_sha256", "VARCHAR(64)"),
                 ("proof_phash", "VARCHAR(32)"),
                 ("proof_authenticity_score", "FLOAT"),
