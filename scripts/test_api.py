@@ -41,7 +41,8 @@ def run_full_suite():
     res = client.get("/admin/dashboard")
     assert res.status_code == 200
     assert b"Municipal Waste Operations Hub" in res.data
-    assert b"categoryDistributionChart" in res.data
+    assert b"adminCategoryChart" in res.data
+    assert b"adminMap" in res.data
     print("  --> Passed: Admin dashboard renders with KPI widgets & Chart.js canvases.")
 
     # 3. Test Staff Dashboard (as Staff)

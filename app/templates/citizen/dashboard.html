@@ -361,4 +361,199 @@
     </div>
   </div>
 </div>
+
+<!-- 5. Personal Eco Analytics (Chart.js) & Smart Bin Locator (Leaflet) -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-bar-chart-fill text-emerald-400"></i> Monthly Recycling (kg)</h5>
+        <span class="badge bg-surface text-muted">Personal</span>
+      </div>
+      <div id="citizenMonthlyWrap" style="height: 230px; position: relative;">
+        <canvas id="citizenMonthlyChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-pie-chart-fill text-info"></i> AI Scanned Categories</h5>
+        <span class="badge bg-surface text-muted">My Scans</span>
+      </div>
+      <div id="citizenCategoryWrap" style="height: 230px; position: relative;">
+        <canvas id="citizenCategoryChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="eco-card h-100">
+      <div class="eco-card-header flex-wrap gap-2">
+        <h5 class="eco-card-title"><i class="bi bi-geo-alt-fill text-emerald-400"></i> Smart Bin Locator</h5>
+        <button type="button" id="useMyLocationBtn" class="btn btn-sm btn-emerald py-1">
+          <i class="bi bi-crosshair"></i> Use My Location
+        </button>
+      </div>
+      <div id="citizenBinMap" style="height: 230px; width: 100%; border-radius: 10px; z-index: 1;"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  Chart.defaults.color = "#475569";
+  Chart.defaults.font.family = "'Inter', sans-serif";
+
+  function showEmptyChart(wrapId, msg) {
+    const el = document.getElementById(wrapId);
+    if (el) {
+      el.innerHTML = `<div class="d-flex flex-column align-items-center justify-content-center h-100 text-muted small"><i class="bi bi-bar-chart-line fs-3 mb-2 opacity-50"></i><span>${msg || "No recorded data yet"}</span></div>`;
+    }
+  }
+
+  function binMarkerColor(status) {
+    if (status === "FULL") return "#ef4444";
+    if (status === "WARNING") return "#f59e0b";
+    if (status === "MAINTENANCE") return "#6b7280";
+    return "#10b981";
+  }
+
+  // 1. Fetch Live Citizen Charts
+  fetch("{{ url_for('views.citizen_api_charts') }}", { headers: { "Accept": "application/json" } })
+    .then(r => r.json())
+    .then(data => {
+      const mr = data.monthly_recycling || { labels: [], weight_kg: [] };
+      if (!mr.labels || mr.labels.length === 0) {
+        showEmptyChart("citizenMonthlyWrap", "No recorded data yet");
+      } else {
+        new Chart(document.getElementById("citizenMonthlyChart").getContext("2d"), {
+          type: "bar",
+          data: {
+            labels: mr.labels,
+            datasets: [{
+              label: "Recycled (kg)",
+              data: mr.weight_kg,
+              backgroundColor: "#10b981",
+              borderRadius: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+          }
+        });
+      }
+
+      const sc = data.scanned_categories || { labels: [], values: [] };
+      if (!sc.labels || sc.labels.length === 0) {
+        showEmptyChart("citizenCategoryWrap", "No recorded data yet");
+      } else {
+        new Chart(document.getElementById("citizenCategoryChart").getContext("2d"), {
+          type: "doughnut",
+          data: {
+            labels: sc.labels,
+            datasets: [{
+              data: sc.values,
+              backgroundColor: ["#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"],
+              borderWidth: 2,
+              borderColor: "#ffffff"
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "65%",
+            plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } }
+          }
+        });
+      }
+    })
+    .catch(() => {
+      showEmptyChart("citizenMonthlyWrap", "No recorded data yet");
+      showEmptyChart("citizenCategoryWrap", "No recorded data yet");
+    });
+
+  // 2. Citizen Smart Bin Locator (Leaflet)
+  const citizenMap = L.map("citizenBinMap").setView([12.9716, 77.5946], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(citizenMap);
+
+  let userMarker = null;
+  let loadedBins = [];
+
+  fetch("{{ url_for('views.citizen_api_nearby_bins') }}", { headers: { "Accept": "application/json" } })
+    .then(r => r.json())
+    .then(data => {
+      loadedBins = data.bins || [];
+      const bounds = [];
+      loadedBins.forEach(b => {
+        if (b.latitude == null || b.longitude == null) return;
+        const color = binMarkerColor(b.status);
+        const m = L.circleMarker([b.latitude, b.longitude], {
+          radius: 8,
+          fillColor: color,
+          color: "#ffffff",
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.9
+        }).addTo(citizenMap);
+        m.bindPopup(
+          `<div style="min-width:165px;">
+            <strong>${b.bin_code}</strong> <span class="badge" style="background:${color};color:#fff;">${b.status}</span><br>
+            <small>Type: <b>${b.waste_type}</b></small><br>
+            <small>Fill Level: <b>${b.fill_level}%</b></small><br>
+            <small>Zone: ${b.zone_name}</small><br>
+            <small class="text-muted">Updated: ${b.last_updated}</small>
+          </div>`
+        );
+        bounds.push([b.latitude, b.longitude]);
+      });
+      if (bounds.length > 0) {
+        citizenMap.fitBounds(bounds, { padding: [25, 25], maxZoom: 15 });
+      }
+    });
+
+  const locBtn = document.getElementById("useMyLocationBtn");
+  if (locBtn) {
+    locBtn.addEventListener("click", function () {
+      if (!navigator.geolocation) {
+        alert("Geolocation is not supported by your browser.");
+        return;
+      }
+      locBtn.disabled = true;
+      locBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Locating...';
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          if (userMarker) citizenMap.removeLayer(userMarker);
+          userMarker = L.circleMarker([lat, lng], {
+            radius: 9,
+            fillColor: "#2563eb",
+            color: "#ffffff",
+            weight: 3,
+            fillOpacity: 1
+          }).addTo(citizenMap).bindPopup("<strong>You are here</strong>").openPopup();
+          citizenMap.setView([lat, lng], 14);
+          locBtn.disabled = false;
+          locBtn.innerHTML = '<i class="bi bi-crosshair"></i> Use My Location';
+        },
+        () => {
+          alert("Unable to retrieve your location. Please allow location access.");
+          locBtn.disabled = false;
+          locBtn.innerHTML = '<i class="bi bi-crosshair"></i> Use My Location';
+        }
+      );
+    });
+  }
+});
+</script>
 {% endblock %}

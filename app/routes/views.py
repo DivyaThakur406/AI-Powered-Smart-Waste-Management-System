@@ -3,7 +3,7 @@ import io
 from pathlib import Path
 from datetime import datetime, timedelta
 from PIL import Image
-from sqlalchemy import case, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import joinedload
 from flask import (
     Blueprint,
@@ -38,7 +38,7 @@ from app.services.ai_service import AIService
 from app.services.bin_service import BinService
 from app.services.stats_service import StatsService
 from app.services.portal_service import PickupService, NotificationService, AuditService
-from app.utils.decorators import admin_required, staff_required, staff_only_required, citizen_required
+from app.utils.decorators import admin_required, staff_required, staff_only_required, citizen_required, role_required
 
 views_bp = Blueprint("views", __name__)
 
@@ -1434,3 +1434,337 @@ def citizen_leaderboard():
         .all()
     )
     return render_template("citizen/leaderboard.html", leaders=leaders, page_title="Community Leaderboard")
+
+
+# -----------------------------------------------------------------------------
+# 11. ROLE-PROTECTED LIVE CHART.JS & LEAFLET MAP JSON ENDPOINTS
+# -----------------------------------------------------------------------------
+
+def _classify_bin_status(bin_obj: Bin) -> str:
+    """Map Bin status and fill level into standardized NORMAL/WARNING/FULL/MAINTENANCE."""
+    if bin_obj.status in ("maintenance", "offline"):
+        return "MAINTENANCE"
+    fill = float(bin_obj.current_fill_level or 0.0)
+    if fill >= 95.0:
+        return "FULL"
+    if fill >= 80.0:
+        return "WARNING"
+    return "NORMAL"
+
+
+def _serialize_map_bin(bin_obj: Bin) -> dict:
+    """Serialize a SmartBin for Leaflet map rendering."""
+    ts = bin_obj.last_reading_at or bin_obj.updated_at or bin_obj.created_at
+    return {
+        "id": bin_obj.id,
+        "bin_code": bin_obj.bin_code,
+        "name": bin_obj.name,
+        "waste_type": bin_obj.waste_type,
+        "fill_level": round(float(bin_obj.current_fill_level or 0.0), 1),
+        "status": _classify_bin_status(bin_obj),
+        "raw_status": bin_obj.status,
+        "latitude": bin_obj.latitude,
+        "longitude": bin_obj.longitude,
+        "zone_name": bin_obj.zone.name if bin_obj.zone else "Unassigned",
+        "last_updated": ts.strftime("%d %b %Y, %H:%M UTC") if ts else "N/A",
+    }
+
+
+def _last_n_month_keys(n: int = 6) -> list:
+    """Return ordered list of (YYYY-MM, 'Mon YYYY') tuples for the last n months."""
+    now = datetime.utcnow()
+    year, month = now.year, now.month
+    keys = []
+    for _ in range(n):
+        dt = datetime(year, month, 1)
+        keys.append((dt.strftime("%Y-%m"), dt.strftime("%b %Y")))
+        month -= 1
+        if month == 0:
+            month = 12
+            year -= 1
+    keys.reverse()
+    return keys
+
+
+@views_bp.route("/admin/api/charts")
+@login_required
+@role_required("admin")
+def admin_api_charts():
+    """Live Chart.js aggregations for Admin Dashboard (PostgreSQL/SQLAlchemy)."""
+    # 1. Waste category distribution summing actual_weight_kg from completed pickups
+    cat_rows = (
+        db.session.query(
+            PickupRequest.waste_category,
+            func.sum(func.coalesce(PickupRequest.actual_weight_kg, 0.0)),
+        )
+        .filter(PickupRequest.status == "completed")
+        .group_by(PickupRequest.waste_category)
+        .all()
+    )
+    waste_categories = {
+        "labels": [str(r[0]).replace("_", " ").title() for r in cat_rows if (r[1] or 0) > 0],
+        "values": [round(float(r[1] or 0.0), 2) for r in cat_rows if (r[1] or 0) > 0],
+    }
+
+    # 2. Monthly collection trend (last 6 months of completed pickups)
+    month_keys = _last_n_month_keys(6)
+    month_totals = {k: 0.0 for k, _ in month_keys}
+    cutoff = datetime.strptime(month_keys[0][0] + "-01", "%Y-%m-%d")
+    completed_pickups = PickupRequest.query.filter(
+        PickupRequest.status == "completed",
+        func.coalesce(PickupRequest.completed_at, PickupRequest.created_at) >= cutoff,
+    ).all()
+    for p in completed_pickups:
+        dt = p.completed_at or p.created_at
+        if dt:
+            mk = dt.strftime("%Y-%m")
+            if mk in month_totals:
+                month_totals[mk] += float(p.actual_weight_kg or 0.0)
+
+    has_monthly_data = any(v > 0 for v in month_totals.values())
+    monthly_trend = {
+        "labels": [label for _, label in month_keys] if has_monthly_data else [],
+        "values": [round(month_totals[k], 2) for k, _ in month_keys] if has_monthly_data else [],
+    }
+
+    # 3. Zone-wise waste volume (kg) & pending requests (JOIN Zone)
+    zone_rows = (
+        db.session.query(
+            Zone.name,
+            func.sum(
+                case(
+                    (PickupRequest.status == "completed", func.coalesce(PickupRequest.actual_weight_kg, 0.0)),
+                    else_=0.0,
+                )
+            ),
+            func.sum(
+                case(
+                    (PickupRequest.status.in_(["pending", "assigned", "accepted", "in_progress"]), 1),
+                    else_=0,
+                )
+            ),
+        )
+        .join(PickupRequest, PickupRequest.zone_id == Zone.id)
+        .group_by(Zone.id, Zone.name)
+        .order_by(Zone.name.asc())
+        .all()
+    )
+    zone_stats = {
+        "labels": [r[0] for r in zone_rows],
+        "completed_kg": [round(float(r[1] or 0.0), 2) for r in zone_rows],
+        "pending_requests": [int(r[2] or 0) for r in zone_rows],
+    }
+
+    # 4. Smart Bin status breakdown (NORMAL, WARNING >=80%, FULL >=95%, MAINTENANCE)
+    bin_counts = {"NORMAL": 0, "WARNING": 0, "FULL": 0, "MAINTENANCE": 0}
+    all_bins = Bin.query.all()
+    for b in all_bins:
+        bin_counts[_classify_bin_status(b)] += 1
+
+    # 5. Segregation compliance (SEGREGATED vs MIXED) from ClassificationLog
+    mixed_cats = {"general", "trash", "mixed", "reject"}
+    logs = db.session.query(ClassificationLog.predicted_category).all()
+    segregated_count = 0
+    mixed_count = 0
+    for (cat,) in logs:
+        if (cat or "").strip().lower() in mixed_cats:
+            mixed_count += 1
+        else:
+            segregated_count += 1
+
+    return jsonify({
+        "waste_categories": waste_categories,
+        "monthly_trend": monthly_trend,
+        "zone_stats": zone_stats,
+        "bin_status": bin_counts,
+        "segregation": {
+            "SEGREGATED": segregated_count,
+            "MIXED": mixed_count,
+        },
+    })
+
+
+@views_bp.route("/citizen/api/charts")
+@login_required
+@role_required("citizen")
+def citizen_api_charts():
+    """Live Chart.js aggregations for the logged-in Citizen only."""
+    # 1. Personal waste scanned by category (AI ClassificationLog)
+    scan_rows = (
+        db.session.query(ClassificationLog.predicted_category, func.count(ClassificationLog.id))
+        .filter(ClassificationLog.user_id == current_user.id)
+        .group_by(ClassificationLog.predicted_category)
+        .all()
+    )
+    scanned_categories = {
+        "labels": [str(r[0]).replace("_", " ").title() for r in scan_rows],
+        "values": [int(r[1]) for r in scan_rows],
+    }
+
+    # 2. Monthly personal recycling contribution (actual_weight_kg) & reward points trend
+    month_keys = _last_n_month_keys(6)
+    month_kg = {k: 0.0 for k, _ in month_keys}
+    month_pts = {k: 0 for k, _ in month_keys}
+    cutoff = datetime.strptime(month_keys[0][0] + "-01", "%Y-%m-%d")
+
+    my_completed = PickupRequest.query.filter(
+        PickupRequest.citizen_id == current_user.id,
+        PickupRequest.status == "completed",
+        func.coalesce(PickupRequest.completed_at, PickupRequest.created_at) >= cutoff,
+    ).all()
+    for p in my_completed:
+        dt = p.completed_at or p.created_at
+        if dt:
+            mk = dt.strftime("%Y-%m")
+            if mk in month_kg:
+                month_kg[mk] += float(p.actual_weight_kg or 0.0)
+                month_pts[mk] += 25
+
+    my_scans = ClassificationLog.query.filter(
+        ClassificationLog.user_id == current_user.id,
+        ClassificationLog.created_at >= cutoff,
+    ).all()
+    for s in my_scans:
+        if s.created_at:
+            mk = s.created_at.strftime("%Y-%m")
+            if mk in month_pts:
+                month_pts[mk] += 15
+
+    has_monthly = any(v > 0 for v in month_kg.values()) or any(v > 0 for v in month_pts.values())
+    monthly_recycling = {
+        "labels": [label for _, label in month_keys] if has_monthly else [],
+        "weight_kg": [round(month_kg[k], 2) for k, _ in month_keys] if has_monthly else [],
+        "points": [month_pts[k] for k, _ in month_keys] if has_monthly else [],
+    }
+
+    return jsonify({
+        "scanned_categories": scanned_categories,
+        "monthly_recycling": monthly_recycling,
+    })
+
+
+@views_bp.route("/staff/api/charts")
+@login_required
+@role_required("staff")
+def staff_api_charts():
+    """Live Chart.js weekly Completed vs Pending assigned tasks for logged-in Staff."""
+    now = datetime.utcnow()
+    week_start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    tasks = PickupRequest.query.filter(
+        PickupRequest.staff_id == current_user.id,
+        PickupRequest.created_at >= week_start,
+    ).all()
+
+    completed_count = sum(1 for t in tasks if t.status == "completed")
+    pending_count = sum(1 for t in tasks if t.status in ("assigned", "accepted", "in_progress"))
+    has_data = (completed_count + pending_count) > 0
+
+    return jsonify({
+        "weekly_tasks": {
+            "labels": ["Completed", "Pending / Active"] if has_data else [],
+            "values": [completed_count, pending_count] if has_data else [],
+        }
+    })
+
+
+@views_bp.route("/admin/api/map-data")
+@login_required
+@role_required("admin")
+def admin_api_map_data():
+    """All SmartBin locations plus active PickupRequest pins for Admin Leaflet map."""
+    bins_list = (
+        Bin.query.options(joinedload(Bin.zone))
+        .filter(Bin.latitude.isnot(None), Bin.longitude.isnot(None))
+        .all()
+    )
+    active_pickups = (
+        PickupRequest.query.options(joinedload(PickupRequest.zone))
+        .filter(
+            PickupRequest.status.in_(["pending", "assigned", "accepted", "in_progress"]),
+            PickupRequest.latitude.isnot(None),
+            PickupRequest.longitude.isnot(None),
+        )
+        .all()
+    )
+    return jsonify({
+        "bins": [_serialize_map_bin(b) for b in bins_list],
+        "pickups": [
+            {
+                "id": p.id,
+                "request_code": p.request_code,
+                "waste_category": p.waste_category,
+                "status": p.status.upper(),
+                "priority": (p.priority or "normal").upper(),
+                "address": p.address,
+                "latitude": p.latitude,
+                "longitude": p.longitude,
+                "zone_name": p.zone.name if p.zone else "Unassigned",
+            }
+            for p in active_pickups
+        ],
+    })
+
+
+@views_bp.route("/citizen/api/nearby-bins")
+@login_required
+@role_required("citizen")
+def citizen_api_nearby_bins():
+    """Active SmartBin coordinates for Citizen Smart Bin Locator."""
+    bins_list = (
+        Bin.query.options(joinedload(Bin.zone))
+        .filter(
+            Bin.status != "offline",
+            Bin.latitude.isnot(None),
+            Bin.longitude.isnot(None),
+        )
+        .all()
+    )
+    return jsonify({
+        "bins": [_serialize_map_bin(b) for b in bins_list],
+    })
+
+
+@views_bp.route("/staff/api/assigned-route")
+@login_required
+@role_required("staff")
+def staff_api_assigned_route():
+    """Assigned pickup coordinates + zone bins ordered for Staff route display."""
+    priority_rank = {"urgent": 0, "high": 1, "normal": 2}
+    assigned_pickups = (
+        PickupRequest.query.options(joinedload(PickupRequest.zone))
+        .filter(
+            PickupRequest.staff_id == current_user.id,
+            PickupRequest.status.in_(["assigned", "accepted", "in_progress"]),
+            PickupRequest.latitude.isnot(None),
+            PickupRequest.longitude.isnot(None),
+        )
+        .order_by(PickupRequest.preferred_date.asc())
+        .all()
+    )
+    assigned_pickups.sort(key=lambda p: (priority_rank.get(p.priority or "normal", 2), p.preferred_date or datetime.max))
+
+    bins_query = Bin.query.options(joinedload(Bin.zone)).filter(
+        Bin.latitude.isnot(None),
+        Bin.longitude.isnot(None),
+    )
+    if current_user.zone_id:
+        bins_query = bins_query.filter(Bin.zone_id == current_user.zone_id)
+    zone_bins = bins_query.all()
+
+    return jsonify({
+        "pickups": [
+            {
+                "id": p.id,
+                "request_code": p.request_code,
+                "waste_category": p.waste_category,
+                "status": p.status.upper(),
+                "priority": (p.priority or "normal").upper(),
+                "address": p.address,
+                "latitude": p.latitude,
+                "longitude": p.longitude,
+                "zone_name": p.zone.name if p.zone else "Assigned Zone",
+            }
+            for p in assigned_pickups
+        ],
+        "bins": [_serialize_map_bin(b) for b in zone_bins],
+    })

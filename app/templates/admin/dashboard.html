@@ -142,59 +142,86 @@
   </div>
 </div>
 
-<!-- 2. Three Primary Charts (Chart.js) -->
+<!-- 2. Live Chart.js Analytics & Interactive Smart Bin Map -->
 <div class="row g-3 mb-4">
-  
   <!-- Waste Category Distribution (Doughnut) -->
-  <div class="col-lg-4 col-md-6">
-    <div class="eco-card">
+  <div class="col-lg-6 col-xl-3">
+    <div class="eco-card h-100">
       <div class="eco-card-header">
         <h5 class="eco-card-title">
-          <i class="bi bi-pie-chart text-emerald-400"></i> Waste Stream Breakdown
+          <i class="bi bi-pie-chart text-emerald-400"></i> Waste Category (kg)
         </h5>
-        <span class="badge bg-surface text-muted">All Zones</span>
+        <span class="badge bg-surface text-muted">Completed</span>
       </div>
-      <div style="height: 250px; position: relative;">
-        <canvas id="categoryDistributionChart"></canvas>
-      </div>
-      <div class="d-flex justify-content-around text-center mt-3 pt-2 border-top border-secondary border-opacity-10 small">
-        <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #10b981;"></span>Organic</div>
-        <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #3b82f6;"></span>Recyclable</div>
-        <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #ef4444;"></span>Hazardous</div>
-        <div><span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background: #6b7280;"></span>General</div>
+      <div id="adminCategoryWrap" style="height: 240px; position: relative;">
+        <canvas id="adminCategoryChart"></canvas>
       </div>
     </div>
   </div>
 
-  <!-- Weekly Waste Classification Trend (Line) -->
-  <div class="col-lg-4 col-md-6">
-    <div class="eco-card">
+  <!-- Monthly Collection Trend (Line) -->
+  <div class="col-lg-6 col-xl-3">
+    <div class="eco-card h-100">
       <div class="eco-card-header">
         <h5 class="eco-card-title">
-          <i class="bi bi-graph-up text-info"></i> Weekly AI Scan Velocity
+          <i class="bi bi-graph-up text-info"></i> Monthly Collection (kg)
         </h5>
-        <span class="badge bg-surface text-muted">Last 7 Days</span>
+        <span class="badge bg-surface text-muted">6 Months</span>
       </div>
-      <div style="height: 250px; position: relative;">
-        <canvas id="weeklyClassificationChart"></canvas>
+      <div id="adminMonthlyWrap" style="height: 240px; position: relative;">
+        <canvas id="adminMonthlyChart"></canvas>
       </div>
-      <p class="text-muted small text-center mt-3 mb-0">Total citizen & facility scans logged this week</p>
     </div>
   </div>
 
-  <!-- Bin Fill-Level Distribution (Bar) -->
-  <div class="col-lg-4 col-md-12">
-    <div class="eco-card">
+  <!-- Zone-wise Waste & Pending Requests (Stacked Bar) -->
+  <div class="col-lg-6 col-xl-3">
+    <div class="eco-card h-100">
       <div class="eco-card-header">
         <h5 class="eco-card-title">
-          <i class="bi bi-bar-chart text-warning"></i> Capacity Fill Distribution
+          <i class="bi bi-bar-chart text-warning"></i> Zone Waste &amp; Pending
         </h5>
-        <span class="badge bg-surface text-muted">Active Receptacles</span>
+        <span class="badge bg-surface text-muted">By Zone</span>
       </div>
-      <div style="height: 250px; position: relative;">
-        <canvas id="fillLevelDistributionChart"></canvas>
+      <div id="adminZoneWrap" style="height: 240px; position: relative;">
+        <canvas id="adminZoneChart"></canvas>
       </div>
-      <p class="text-muted small text-center mt-3 mb-0">Bins categorized by ultrasonic fill threshold levels</p>
+    </div>
+  </div>
+
+  <!-- Segregation Quality (Doughnut) -->
+  <div class="col-lg-6 col-xl-3">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title">
+          <i class="bi bi-shield-check text-emerald-400"></i> Segregation Quality
+        </h5>
+        <span class="badge bg-surface text-muted">AI Logs</span>
+      </div>
+      <div id="adminSegregationWrap" style="height: 240px; position: relative;">
+        <canvas id="adminSegregationChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2B. Live Smart Bin & Pickup Geo-Map (Leaflet + OpenStreetMap) -->
+<div class="row g-3 mb-4">
+  <div class="col-12">
+    <div class="eco-card">
+      <div class="eco-card-header flex-wrap gap-2">
+        <h5 class="eco-card-title">
+          <i class="bi bi-geo-alt-fill text-emerald-400"></i> Live Smart Bin &amp; Active Pickup Map
+        </h5>
+        <div class="d-flex flex-wrap gap-3 small align-items-center">
+          <span><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#10b981;"></span>Normal (&lt;80%)</span>
+          <span><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#f59e0b;"></span>Warning (80–94%)</span>
+          <span><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#ef4444;"></span>Full (&ge;95%)</span>
+          <span><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#6b7280;"></span>Maintenance</span>
+          <span><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#3b82f6;"></span>Active Pickup</span>
+        </div>
+      </div>
+      <div id="adminMap" style="height: 360px; width: 100%; border-radius: 10px; z-index: 1;"></div>
     </div>
   </div>
 </div>
@@ -516,113 +543,192 @@
 {% block extra_js %}
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  // Common Dark Theme Chart Options
-  Chart.defaults.color = "#94a3b8";
+  Chart.defaults.color = "#475569";
   Chart.defaults.font.family = "'Inter', sans-serif";
 
-  // 1. Waste Category Distribution Doughnut
-  const catCtx = document.getElementById("categoryDistributionChart").getContext("2d");
-  new Chart(catCtx, {
-    type: "doughnut",
-    data: {
-      labels: {{ stats.category_distribution.labels | tojson }},
-      datasets: [{
-        data: {{ stats.category_distribution.data | tojson }},
-        backgroundColor: {{ stats.category_distribution.colors | tojson }},
-        borderWidth: 2,
-        borderColor: "#0f1c33",
-        hoverOffset: 4
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: "#172847",
-          titleColor: "#f1f5f9",
-          bodyColor: "#94a3b8",
-          borderColor: "rgba(255,255,255,0.1)",
-          borderWidth: 1,
-          padding: 10,
-          cornerRadius: 8
-        }
-      },
-      cutout: "70%"
+  function showEmptyChart(wrapId, msg) {
+    const el = document.getElementById(wrapId);
+    if (el) {
+      el.innerHTML = `<div class="d-flex flex-column align-items-center justify-content-center h-100 text-muted small"><i class="bi bi-bar-chart-line fs-3 mb-2 opacity-50"></i><span>${msg || "No recorded data yet"}</span></div>`;
     }
-  });
+  }
 
-  // 2. Weekly AI Waste Classification Trend Line
-  const weekCtx = document.getElementById("weeklyClassificationChart").getContext("2d");
-  new Chart(weekCtx, {
-    type: "line",
-    data: {
-      labels: {{ stats.weekly_chart.labels | tojson }},
-      datasets: [{
-        label: "Items Classified",
-        data: {{ stats.weekly_chart.data | tojson }},
-        borderColor: "#10b981",
-        backgroundColor: "rgba(16, 185, 129, 0.12)",
-        tension: 0.35,
-        fill: true,
-        pointBackgroundColor: "#10b981",
-        pointBorderColor: "#fff",
-        pointRadius: 4,
-        pointHoverRadius: 6
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false }
-      },
-      scales: {
-        x: {
-          grid: { display: false, color: "rgba(255,255,255,0.05)" }
-        },
-        y: {
-          beginAtZero: true,
-          grid: { color: "rgba(255,255,255,0.06)" },
-          ticks: { stepSize: 1 }
-        }
-      }
-    }
-  });
+  function binMarkerColor(status) {
+    if (status === "FULL") return "#ef4444";
+    if (status === "WARNING") return "#f59e0b";
+    if (status === "MAINTENANCE") return "#6b7280";
+    return "#10b981";
+  }
 
-  // 3. Bin Fill-Level Distribution Bar
-  const fillCtx = document.getElementById("fillLevelDistributionChart").getContext("2d");
-  new Chart(fillCtx, {
-    type: "bar",
-    data: {
-      labels: {{ stats.fill_level_chart.labels | tojson }},
-      datasets: [{
-        label: "Number of Bins",
-        data: {{ stats.fill_level_chart.data | tojson }},
-        backgroundColor: {{ stats.fill_level_chart.colors | tojson }},
-        borderRadius: 6,
-        borderWidth: 0
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false }
-      },
-      scales: {
-        x: {
-          grid: { display: false }
-        },
-        y: {
-          beginAtZero: true,
-          grid: { color: "rgba(255,255,255,0.06)" },
-          ticks: { stepSize: 1 }
-        }
+  // 1. Fetch Live Admin Chart.js Data
+  fetch("{{ url_for('views.admin_api_charts') }}", { headers: { "Accept": "application/json" } })
+    .then(r => r.json())
+    .then(data => {
+      // A. Waste Category Distribution (Doughnut)
+      const wc = data.waste_categories || { labels: [], values: [] };
+      if (!wc.labels || wc.labels.length === 0) {
+        showEmptyChart("adminCategoryWrap", "No recorded data yet");
+      } else {
+        new Chart(document.getElementById("adminCategoryChart").getContext("2d"), {
+          type: "doughnut",
+          data: {
+            labels: wc.labels,
+            datasets: [{
+              data: wc.values,
+              backgroundColor: ["#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4", "#64748b"],
+              borderWidth: 2,
+              borderColor: "#ffffff"
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "65%",
+            plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } }
+          }
+        });
       }
-    }
-  });
+
+      // B. Monthly Collection Trend (Line)
+      const mt = data.monthly_trend || { labels: [], values: [] };
+      if (!mt.labels || mt.labels.length === 0) {
+        showEmptyChart("adminMonthlyWrap", "No recorded data yet");
+      } else {
+        new Chart(document.getElementById("adminMonthlyChart").getContext("2d"), {
+          type: "line",
+          data: {
+            labels: mt.labels,
+            datasets: [{
+              label: "Collected (kg)",
+              data: mt.values,
+              borderColor: "#059669",
+              backgroundColor: "rgba(5, 150, 105, 0.14)",
+              tension: 0.35,
+              fill: true,
+              pointRadius: 4
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+          }
+        });
+      }
+
+      // C. Zone-wise Waste & Pending Requests (Stacked Bar)
+      const zs = data.zone_stats || { labels: [], completed_kg: [], pending_requests: [] };
+      if (!zs.labels || zs.labels.length === 0) {
+        showEmptyChart("adminZoneWrap", "No recorded data yet");
+      } else {
+        new Chart(document.getElementById("adminZoneChart").getContext("2d"), {
+          type: "bar",
+          data: {
+            labels: zs.labels,
+            datasets: [
+              { label: "Collected (kg)", data: zs.completed_kg, backgroundColor: "#10b981", borderRadius: 4 },
+              { label: "Pending Pickups", data: zs.pending_requests, backgroundColor: "#f59e0b", borderRadius: 4 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } },
+            scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }
+          }
+        });
+      }
+
+      // D. Segregation Quality (Pie/Doughnut)
+      const seg = data.segregation || { SEGREGATED: 0, MIXED: 0 };
+      if ((seg.SEGREGATED || 0) + (seg.MIXED || 0) === 0) {
+        showEmptyChart("adminSegregationWrap", "No recorded data yet");
+      } else {
+        new Chart(document.getElementById("adminSegregationChart").getContext("2d"), {
+          type: "doughnut",
+          data: {
+            labels: ["Segregated", "Mixed / Reject"],
+            datasets: [{
+              data: [seg.SEGREGATED || 0, seg.MIXED || 0],
+              backgroundColor: ["#10b981", "#ef4444"],
+              borderWidth: 2,
+              borderColor: "#ffffff"
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "65%",
+            plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } }
+          }
+        });
+      }
+    })
+    .catch(() => {
+      ["adminCategoryWrap", "adminMonthlyWrap", "adminZoneWrap", "adminSegregationWrap"].forEach(id => showEmptyChart(id, "No recorded data yet"));
+    });
+
+  // 2. Initialize Admin Leaflet Map (Bengaluru default)
+  const adminMap = L.map("adminMap").setView([12.9716, 77.5946], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(adminMap);
+
+  fetch("{{ url_for('views.admin_api_map_data') }}", { headers: { "Accept": "application/json" } })
+    .then(r => r.json())
+    .then(data => {
+      const bounds = [];
+      (data.bins || []).forEach(b => {
+        if (b.latitude == null || b.longitude == null) return;
+        const color = binMarkerColor(b.status);
+        const marker = L.circleMarker([b.latitude, b.longitude], {
+          radius: 8,
+          fillColor: color,
+          color: "#ffffff",
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.9
+        }).addTo(adminMap);
+        marker.bindPopup(
+          `<div style="min-width:170px;">
+            <strong>${b.bin_code}</strong> <span class="badge" style="background:${color};color:#fff;">${b.status}</span><br>
+            <small>Type: <b>${b.waste_type}</b></small><br>
+            <small>Fill Level: <b>${b.fill_level}%</b></small><br>
+            <small>Zone: ${b.zone_name}</small><br>
+            <small class="text-muted">Updated: ${b.last_updated}</small>
+          </div>`
+        );
+        bounds.push([b.latitude, b.longitude]);
+      });
+
+      (data.pickups || []).forEach(p => {
+        if (p.latitude == null || p.longitude == null) return;
+        const pMarker = L.circleMarker([p.latitude, p.longitude], {
+          radius: 7,
+          fillColor: "#3b82f6",
+          color: "#ffffff",
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.9
+        }).addTo(adminMap);
+        pMarker.bindPopup(
+          `<div style="min-width:170px;">
+            <strong>Pickup ${p.request_code}</strong><br>
+            <small>Status: <b>${p.status}</b> (${p.priority})</small><br>
+            <small>Category: ${p.waste_category}</small><br>
+            <small>Zone: ${p.zone_name}</small><br>
+            <small>${p.address}</small>
+          </div>`
+        );
+        bounds.push([p.latitude, p.longitude]);
+      });
+
+      if (bounds.length > 0) {
+        adminMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+      }
+    });
 });
 </script>
 {% endblock %}

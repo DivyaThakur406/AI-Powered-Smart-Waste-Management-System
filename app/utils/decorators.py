@@ -7,6 +7,7 @@ def is_api_request():
     """Detect whether incoming request expects JSON response."""
     return (
         request.path.startswith("/api/")
+        or "/api/" in request.path
         or request.is_json
         or request.headers.get("Accept") == "application/json"
     )

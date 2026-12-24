@@ -351,4 +351,163 @@
     </div>
   </div>
 </div>
+
+<!-- 4. Staff Weekly Task Chart (Chart.js) & Assigned Route Map (Leaflet) -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-bar-chart-fill text-info"></i> Weekly Task Progress</h5>
+        <span class="badge bg-surface text-muted">This Week</span>
+      </div>
+      <div id="staffWeeklyWrap" style="height: 260px; position: relative;">
+        <canvas id="staffWeeklyChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="eco-card h-100">
+      <div class="eco-card-header flex-wrap gap-2">
+        <h5 class="eco-card-title"><i class="bi bi-signpost-split-fill text-emerald-400"></i> Assigned Pickup Route &amp; Zone Bins</h5>
+        <a id="staffNextStopBtn" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-emerald d-none">
+          <i class="bi bi-compass"></i> Navigate Next Stop
+        </a>
+      </div>
+      <div id="staffRouteMap" style="height: 260px; width: 100%; border-radius: 10px; z-index: 1;"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  Chart.defaults.color = "#475569";
+  Chart.defaults.font.family = "'Inter', sans-serif";
+
+  function showEmptyChart(wrapId, msg) {
+    const el = document.getElementById(wrapId);
+    if (el) {
+      el.innerHTML = `<div class="d-flex flex-column align-items-center justify-content-center h-100 text-muted small"><i class="bi bi-bar-chart-line fs-3 mb-2 opacity-50"></i><span>${msg || "No recorded data yet"}</span></div>`;
+    }
+  }
+
+  function binMarkerColor(status) {
+    if (status === "FULL") return "#ef4444";
+    if (status === "WARNING") return "#f59e0b";
+    if (status === "MAINTENANCE") return "#6b7280";
+    return "#10b981";
+  }
+
+  // 1. Staff Compact Weekly Bar Chart
+  fetch("{{ url_for('views.staff_api_charts') }}", { headers: { "Accept": "application/json" } })
+    .then(r => r.json())
+    .then(data => {
+      const wt = data.weekly_tasks || { labels: [], values: [] };
+      if (!wt.labels || wt.labels.length === 0) {
+        showEmptyChart("staffWeeklyWrap", "No recorded data yet");
+      } else {
+        new Chart(document.getElementById("staffWeeklyChart").getContext("2d"), {
+          type: "bar",
+          data: {
+            labels: wt.labels,
+            datasets: [{
+              label: "Tasks",
+              data: wt.values,
+              backgroundColor: ["#10b981", "#f59e0b"],
+              borderRadius: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+          }
+        });
+      }
+    })
+    .catch(() => showEmptyChart("staffWeeklyWrap", "No recorded data yet"));
+
+  // 2. Staff Assigned Route Leaflet Map
+  const staffMap = L.map("staffRouteMap").setView([12.9716, 77.5946], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(staffMap);
+
+  fetch("{{ url_for('views.staff_api_assigned_route') }}", { headers: { "Accept": "application/json" } })
+    .then(r => r.json())
+    .then(data => {
+      const bounds = [];
+      const routeCoords = [];
+      const pickups = data.pickups || [];
+
+      pickups.forEach((p, idx) => {
+        if (p.latitude == null || p.longitude == null) return;
+        routeCoords.push([p.latitude, p.longitude]);
+        bounds.push([p.latitude, p.longitude]);
+
+        const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${p.latitude},${p.longitude}`;
+        if (idx === 0) {
+          const nextBtn = document.getElementById("staffNextStopBtn");
+          if (nextBtn) {
+            nextBtn.href = gmapsUrl;
+            nextBtn.classList.remove("d-none");
+          }
+        }
+
+        const pMarker = L.circleMarker([p.latitude, p.longitude], {
+          radius: 9,
+          fillColor: "#2563eb",
+          color: "#ffffff",
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.95
+        }).addTo(staffMap);
+        pMarker.bindPopup(
+          `<div style="min-width:175px;">
+            <strong>Stop #${idx + 1}: ${p.request_code}</strong><br>
+            <small>Status: <b>${p.status}</b> (${p.priority})</small><br>
+            <small>Category: ${p.waste_category}</small><br>
+            <small>${p.address}</small><br>
+            <a href="${gmapsUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-primary mt-2 text-white text-decoration-none">Open in Google Maps</a>
+          </div>`
+        );
+      });
+
+      if (routeCoords.length > 1) {
+        L.polyline(routeCoords, { color: "#059669", weight: 4, opacity: 0.85, dashArray: "6, 6" }).addTo(staffMap);
+      }
+
+      (data.bins || []).forEach(b => {
+        if (b.latitude == null || b.longitude == null) return;
+        const color = binMarkerColor(b.status);
+        const bMarker = L.circleMarker([b.latitude, b.longitude], {
+          radius: 7,
+          fillColor: color,
+          color: "#ffffff",
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.85
+        }).addTo(staffMap);
+        bMarker.bindPopup(
+          `<div style="min-width:165px;">
+            <strong>${b.bin_code}</strong> <span class="badge" style="background:${color};color:#fff;">${b.status}</span><br>
+            <small>Type: <b>${b.waste_type}</b></small><br>
+            <small>Fill Level: <b>${b.fill_level}%</b></small><br>
+            <small>Zone: ${b.zone_name}</small><br>
+            <small class="text-muted">Updated: ${b.last_updated}</small>
+          </div>`
+        );
+        bounds.push([b.latitude, b.longitude]);
+      });
+
+      if (bounds.length > 0) {
+        staffMap.fitBounds(bounds, { padding: [25, 25], maxZoom: 15 });
+      }
+    });
+});
+</script>
 {% endblock %}
