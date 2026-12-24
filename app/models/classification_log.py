@@ -14,6 +14,15 @@ class ClassificationLog(db.Model):
     recommended_bin_type = db.Column(db.String(50), nullable=False)
     feedback_is_correct = db.Column(db.Boolean, nullable=True)                 # Optional ground-truth feedback
     user_notes = db.Column(db.Text, nullable=True)
+    image_sha256 = db.Column(db.String(64), nullable=True, index=True)
+    image_phash = db.Column(db.String(32), nullable=True, index=True)
+    authenticity_score = db.Column(db.Float, nullable=True)
+    authenticity_label = db.Column(db.String(40), nullable=True, index=True)
+    authenticity_reasons = db.Column(db.Text, nullable=True)
+    needs_admin_review = db.Column(db.Boolean, default=False, nullable=False, index=True)
+    capture_latitude = db.Column(db.Float, nullable=True)
+    capture_longitude = db.Column(db.Float, nullable=True)
+    capture_timestamp = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
 
     # Relationships

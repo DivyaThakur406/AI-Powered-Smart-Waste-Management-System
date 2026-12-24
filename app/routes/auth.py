@@ -142,35 +142,10 @@ def login(portal_role=None):
     if selected_portal not in ("admin", "staff", "citizen"):
         selected_portal = ""
 
-    # Quick demo evaluation shortcut via query parameter (Development / Testing only)
-    quick_role = request.args.get("quick")
-    if quick_role in ["admin", "staff", "citizen"]:
-        if not current_app.config.get("DEBUG") and not current_app.config.get("TESTING"):
-            flash("Quick role sign-in is disabled in production. Please enter your credentials.", "warning")
-            return redirect(url_for("auth.login"))
-        username_map = {
-            "admin": "admin",
-            "staff": "staff_john",
-            "citizen": "citizen_alice",
-        }
-        user = User.query.filter_by(username=username_map[quick_role]).first()
-        if not user:
-            user = User.query.filter_by(role=quick_role, is_active=True).first()
-        if user:
-            _clear_auth_session()
-            login_user(user, remember=True)
-            session["user_id"] = user.id
-            session["user_role"] = user.role
-            flash(f"Welcome, {user.full_name}! Signed in as {user.role.capitalize()}.", "success")
-            return _redirect_for_role(user)
-        if quick_role == "citizen":
-            flash("No active Citizen account exists yet. Please register a Citizen account.", "info")
-            return redirect(url_for("auth.register"))
-        if quick_role == "staff":
-            flash("No active Staff account exists yet. Sign in as Administrator to create a Staff account.", "warning")
-            return redirect(url_for("auth.login", portal_role="staff"))
-        flash("No active Administrator account exists yet. Complete first-time setup.", "warning")
-        return redirect(url_for("auth.initial_admin_setup"))
+    # Quick demo shortcuts are disabled; require real credential authentication
+    if request.args.get("quick"):
+        flash("Demo login shortcuts are disabled. Please sign in with your registered credentials.", "warning")
+        return redirect(url_for("auth.login"))
 
     # If already authenticated: allow switching if visiting a different /login/<portal_role>, else redirect to own dashboard
     if request.method == "GET" and current_user.is_authenticated:
@@ -312,47 +287,9 @@ def register():
 
 @auth_bp.route("/switch-role/<role>")
 def switch_role(role):
-    """Fast demonstration switcher between Admin, Staff, and Citizen accounts (Development / Demo only)."""
-    from flask import current_app, abort
-    if not current_app.config.get("DEBUG") and not current_app.config.get("TESTING"):
-        abort(403)
-
-    username_map = {
-        "admin": "admin",
-        "staff": "staff_john",
-        "citizen": "citizen_alice",
-    }
-    role_key = role.lower()
-    target_username = username_map.get(role_key)
-    user = None
-    if target_username:
-        user = User.query.filter_by(username=target_username).first()
-
-    # Fallback to any active account with this role if default username was renamed
-    if not user and role_key in ["admin", "staff", "citizen"]:
-        user = User.query.filter_by(role=role_key, is_active=True).first()
-
-    if user:
-        _clear_auth_session()
-        login_user(user, remember=True)
-        session["user_id"] = user.id
-        session["user_role"] = user.role
-        flash(f"Switched session to {user.full_name} ({user.role.capitalize()}).", "info")
-        return _redirect_for_role(user)
-
-    if role_key == "staff":
-        flash("No active Staff account exists yet. Create a Staff account in User Management first.", "warning")
-        if current_user.is_authenticated and current_user.is_admin:
-            return redirect(url_for("views.user_management"))
-        return redirect(url_for("auth.login", portal_role="staff"))
-    if role_key == "citizen":
-        flash("No active Citizen account exists yet. Please register a Citizen account.", "info")
-        if current_user.is_authenticated and current_user.is_admin:
-            return redirect(url_for("views.user_management"))
-        return redirect(url_for("auth.register"))
-
-    flash("No active Administrator account exists yet.", "warning")
-    return redirect(url_for("auth.login"))
+    """Demo role switching is disabled; enforce credential-based login."""
+    from flask import abort
+    abort(403)
 
 
 @auth_bp.route("/logout")

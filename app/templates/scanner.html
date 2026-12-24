@@ -34,13 +34,19 @@
         
         <div class="upload-dropzone mb-3" id="mainDropzone">
           <input type="file" name="image" id="wasteImageInput" accept="image/*" class="d-none" required>
+          <input type="hidden" name="capture_source" id="captureSourceInput" value="upload">
+          <input type="hidden" name="capture_lat" id="captureLatInput">
+          <input type="hidden" name="capture_lng" id="captureLngInput">
           <div class="dropzone-icon">
             <i class="bi bi-camera"></i>
           </div>
           <h5 class="fw-bold mb-1">Drag and drop waste image here</h5>
-          <p class="text-muted small mb-3">Or click to select an image from your device</p>
-          <div class="d-flex justify-content-center gap-2">
-            <button type="button" class="btn btn-sm btn-surface" onclick="document.getElementById('wasteImageInput').click();">
+          <p class="text-muted small mb-3">Or capture a live camera photo (recommended for verified Eco-Points)</p>
+          <div class="d-flex justify-content-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-emerald" onclick="triggerCameraCapture()">
+              <i class="bi bi-camera-video"></i> Live Camera Capture
+            </button>
+            <button type="button" class="btn btn-sm btn-surface" onclick="triggerFileUpload()">
               <i class="bi bi-folder2-open"></i> Choose Image
             </button>
           </div>
@@ -68,14 +74,30 @@
   <div class="col-lg-6">
     {% if result %}
       <div class="result-card">
-        <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
           <span class="badge {{ result.badge_class }} px-3 py-2 fs-6 text-uppercase">
             <i class="bi {{ result.icon }} me-1"></i> {{ result.category }}
           </span>
-          <span class="badge bg-surface border border-secondary border-opacity-25 text-emerald-400">
-            Confidence: {{ result.confidence }}%
-          </span>
+          <div class="d-flex gap-2 align-items-center">
+            {% if result.authenticity %}
+              {% if result.needs_admin_review %}
+                <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle-fill me-1"></i> Flagged ({{ result.authenticity.authenticity_score }}%)</span>
+              {% else %}
+                <span class="badge bg-success"><i class="bi bi-patch-check-fill me-1"></i> Verified Camera Photo ({{ result.authenticity.authenticity_score }}%)</span>
+              {% endif %}
+            {% endif %}
+            <span class="badge bg-surface border border-secondary border-opacity-25 text-emerald-400">
+              Confidence: {{ result.confidence }}%
+            </span>
+          </div>
         </div>
+
+        {% if result.needs_admin_review and result.authenticity %}
+        <div class="alert alert-warning py-2 small mb-3">
+          <strong><i class="bi bi-shield-exclamation me-1"></i> Routed to Admin Review ({{ result.authenticity.authenticity_label }}):</strong>
+          {{ result.authenticity.reasons_text }}
+        </div>
+        {% endif %}
 
         <div class="row align-items-center mb-3">
           <div class="col-sm-4 text-center">
@@ -211,4 +233,33 @@
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function stampLiveGPS() {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(pos => {
+        const latEl = document.getElementById("captureLatInput");
+        const lngEl = document.getElementById("captureLngInput");
+        if (latEl) latEl.value = pos.coords.latitude.toFixed(6);
+        if (lngEl) lngEl.value = pos.coords.longitude.toFixed(6);
+      });
+    }
+  }
+  function triggerCameraCapture() {
+    const inp = document.getElementById("wasteImageInput");
+    document.getElementById("captureSourceInput").value = "camera";
+    inp.setAttribute("capture", "environment");
+    stampLiveGPS();
+    inp.click();
+  }
+  function triggerFileUpload() {
+    const inp = document.getElementById("wasteImageInput");
+    document.getElementById("captureSourceInput").value = "upload";
+    inp.removeAttribute("capture");
+    stampLiveGPS();
+    inp.click();
+  }
+</script>
 {% endblock %}

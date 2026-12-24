@@ -11,6 +11,11 @@
     <p class="text-muted small mb-0">Assigned pickup tasks, GPS navigation, collection proof uploads, and daily/monthly work telemetry.</p>
   </div>
   <div class="d-flex gap-2 align-items-center flex-wrap">
+    <select id="shiftStatusSelect" class="form-select form-select-sm bg-surface border-secondary border-opacity-25 text-dark fw-semibold" style="width: auto;" aria-label="Shift Status">
+      <option value="on_duty" {% if (current_user.shift_status or 'on_duty') == 'on_duty' %}selected{% endif %}>Shift: On Duty</option>
+      <option value="on_break" {% if current_user.shift_status == 'on_break' %}selected{% endif %}>Shift: On Break</option>
+      <option value="off_duty" {% if current_user.shift_status == 'off_duty' %}selected{% endif %}>Shift: Off Duty</option>
+    </select>
     <span class="badge bg-primary px-3 py-2">
       <i class="bi bi-geo-alt-fill me-1"></i> Zone: {{ current_user.zone.name if current_user.zone else 'City-Wide Dispatch' }}
     </span>
@@ -73,7 +78,7 @@
       {% if active_tasks %}
       <div class="row g-3">
         {% for task in active_tasks %}
-        <div class="col-md-6">
+        <div class="col-md-6" id="task-{{ task.request_code }}">
           <div class="p-3 rounded h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid rgba(59,130,246,0.28);">
             <div>
               <div class="d-flex justify-content-between align-items-center mb-2">
@@ -200,18 +205,28 @@
   <!-- Task Assignment Notifications & Zone Alerts -->
   <div class="col-lg-4">
     <div class="eco-card mb-3">
-      <div class="eco-card-header">
+      <div class="eco-card-header flex-wrap gap-2">
         <h5 class="eco-card-title"><i class="bi bi-envelope-fill text-info"></i> Task Notifications</h5>
-        <a href="{{ url_for('views.notifications') }}" class="btn btn-sm btn-surface py-1">Inbox</a>
+        <div class="d-flex gap-1">
+          <form method="POST" action="{{ url_for('views.notifications_read_all') }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-surface py-1">Mark all read</button>
+          </form>
+          <a href="{{ url_for('views.notifications') }}" class="btn btn-sm btn-surface py-1">Inbox</a>
+        </div>
       </div>
       <div class="list-group list-group-flush bg-transparent">
         {% for n in data.staff_notifications[:4] %}
-        <div class="list-group-item bg-transparent text-white px-0 py-2 border-secondary border-opacity-10">
+        <div class="list-group-item bg-transparent px-0 py-2 border-secondary border-opacity-10">
           <div class="d-flex justify-content-between">
             <strong class="small text-info">{{ n.title }}</strong>
             <small class="text-muted">{{ n.created_at.strftime('%H:%M') }}</small>
           </div>
-          <small class="text-muted">{{ n.message }}</small>
+          <small class="text-muted d-block">{{ n.message }}</small>
+          {% if 'REQ-' in n.message %}
+            {% set req_ref = 'REQ-' + n.message.split('REQ-')[1].split()[0].rstrip('.,:;!') %}
+            <a href="#task-{{ req_ref }}" class="small text-primary text-decoration-none fw-semibold"><i class="bi bi-arrow-down-right-circle"></i> Jump to {{ req_ref }}</a>
+          {% endif %}
         </div>
         {% else %}
         <div class="small text-muted py-2">No new task notifications.</div>
@@ -370,11 +385,38 @@
     <div class="eco-card h-100">
       <div class="eco-card-header flex-wrap gap-2">
         <h5 class="eco-card-title"><i class="bi bi-signpost-split-fill text-emerald-400"></i> Assigned Pickup Route &amp; Zone Bins</h5>
-        <a id="staffNextStopBtn" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-emerald d-none">
-          <i class="bi bi-compass"></i> Navigate Next Stop
-        </a>
+        <div class="d-flex gap-2">
+          <button type="button" id="staffShareGpsBtn" class="btn btn-sm btn-surface">
+            <i class="bi bi-broadcast"></i> Share Live GPS
+          </button>
+          <a id="staffNextStopBtn" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-emerald d-none">
+            <i class="bi bi-compass"></i> Navigate Next Stop
+          </a>
+        </div>
       </div>
       <div id="staffRouteMap" style="height: 260px; width: 100%; border-radius: 10px; z-index: 1;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 5. ML Overflow Predictions & Smart Route Priority Scoring -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-cpu-fill text-warning"></i> AI Zone Bin Overflow Forecast</h5>
+        <span class="badge bg-surface text-muted">RandomForestRegressor</span>
+      </div>
+      <div id="staffOverflowBox" class="small text-muted">Loading ML bin overflow predictions...</div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="eco-card h-100">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-sort-numeric-down text-info"></i> Smart Route Priority Ranking</h5>
+        <span class="badge bg-surface text-muted">Urgency Score</span>
+      </div>
+      <div id="staffRankedTasksBox" class="small text-muted">Calculating route priority scores...</div>
     </div>
   </div>
 </div>
@@ -506,6 +548,91 @@ document.addEventListener("DOMContentLoaded", function () {
 
       if (bounds.length > 0) {
         staffMap.fitBounds(bounds, { padding: [25, 25], maxZoom: 15 });
+      }
+    });
+
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+
+  // 3. Shift Status Toggle
+  const shiftSel = document.getElementById("shiftStatusSelect");
+  if (shiftSel) {
+    shiftSel.addEventListener("change", function () {
+      fetch("{{ url_for('views.staff_api_shift_status') }}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ shift_status: shiftSel.value })
+      });
+    });
+  }
+
+  // 4. Live Driver GPS Tracking
+  const gpsBtn = document.getElementById("staffShareGpsBtn");
+  let driverMarker = null;
+  if (gpsBtn) {
+    gpsBtn.addEventListener("click", function () {
+      if (!navigator.geolocation) {
+        alert("Geolocation is not supported by your browser.");
+        return;
+      }
+      gpsBtn.disabled = true;
+      gpsBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Locating...';
+      navigator.geolocation.watchPosition(
+        pos => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          if (driverMarker) staffMap.removeLayer(driverMarker);
+          driverMarker = L.circleMarker([lat, lng], {
+            radius: 9, fillColor: "#06b6d4", color: "#fff", weight: 3, fillOpacity: 1
+          }).addTo(staffMap).bindPopup("<strong>Driver Live GPS</strong>");
+          fetch("{{ url_for('views.staff_api_location') }}", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+            body: JSON.stringify({ latitude: lat, longitude: lng })
+          });
+          gpsBtn.disabled = false;
+          gpsBtn.innerHTML = '<i class="bi bi-broadcast text-success"></i> GPS Live';
+        },
+        () => {
+          alert("Unable to access GPS location.");
+          gpsBtn.disabled = false;
+          gpsBtn.innerHTML = '<i class="bi bi-broadcast"></i> Share Live GPS';
+        },
+        { enableHighAccuracy: true, maximumAge: 10000 }
+      );
+    });
+  }
+
+  // 5. Staff ML Overflow Forecast & Smart Route Priority
+  fetch("{{ url_for('views.staff_api_ml_insights') }}", { headers: { "Accept": "application/json" } })
+    .then(r => r.json())
+    .then(ml => {
+      const ob = document.getElementById("staffOverflowBox");
+      if (ob) {
+        const of = ml.overflow_forecast || {};
+        if (!of.unlocked) {
+          ob.innerHTML = `<div class="alert alert-info py-2 mb-0">${of.message || "Insufficient data"}</div>`;
+        } else {
+          ob.innerHTML = (of.bins || []).slice(0, 6).map(b =>
+            `<div class="d-flex justify-content-between align-items-center py-1 border-bottom border-secondary border-opacity-10">
+              <span><strong>${b.bin_code}</strong> (${b.current_fill_level}%)</span>
+              <span class="badge ${b.predicted_hours_to_80 <= 4 ? 'bg-danger' : 'bg-warning text-dark'}">Predicted Full in ~${b.predicted_hours_to_80} hrs</span>
+            </div>`
+          ).join("") + `<div class="text-muted mt-2" style="font-size:0.75rem;">${of.model} | MAE=${of.mae}h | R²=${of.r2}</div>`;
+        }
+      }
+      const rb = document.getElementById("staffRankedTasksBox");
+      if (rb) {
+        const rt = ml.ranked_tasks || [];
+        if (rt.length === 0) {
+          rb.innerHTML = `<div class="text-muted">No active assigned tasks to rank.</div>`;
+        } else {
+          rb.innerHTML = rt.map((t, i) =>
+            `<div class="d-flex justify-content-between align-items-center py-1 border-bottom border-secondary border-opacity-10">
+              <span><strong>#${i + 1} ${t.request_code}</strong> (${t.waste_category})</span>
+              <span class="badge bg-primary">Urgency: ${t.urgency_score}${t.distance_km != null ? ' • ' + t.distance_km + ' km' : ''}</span>
+            </div>`
+          ).join("");
+        }
       }
     });
 });

@@ -170,6 +170,8 @@
       </div>
       <form method="POST" action="{{ url_for('views.citizen_create_pickup') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="latitude" id="pickupLatInput">
+        <input type="hidden" name="longitude" id="pickupLngInput">
         <div class="row g-2 mb-2">
           <div class="col-sm-6">
             <label class="form-label-custom">Waste Category *</label>
@@ -320,6 +322,8 @@
       </div>
       <form method="POST" action="{{ url_for('views.create_report') }}" class="mb-3 p-3 rounded" style="background: var(--bg-surface);">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="latitude" id="reportLatInput">
+        <input type="hidden" name="longitude" id="reportLngInput">
         <div class="row g-2 mb-2">
           <div class="col-sm-6">
             <select name="report_type" class="form-control-custom" required>
@@ -393,10 +397,24 @@
       <div class="eco-card-header flex-wrap gap-2">
         <h5 class="eco-card-title"><i class="bi bi-geo-alt-fill text-emerald-400"></i> Smart Bin Locator</h5>
         <button type="button" id="useMyLocationBtn" class="btn btn-sm btn-emerald py-1">
-          <i class="bi bi-crosshair"></i> Use My Location
+          <i class="bi bi-crosshair"></i> Use Live Location
         </button>
       </div>
       <div id="citizenBinMap" style="height: 230px; width: 100%; border-radius: 10px; z-index: 1;"></div>
+      <div id="nearestBinBadge" class="small text-muted mt-2"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 6. Personalized ML Recycling Forecast (scikit-learn Ridge) -->
+<div class="row g-3 mb-4">
+  <div class="col-12">
+    <div class="eco-card">
+      <div class="eco-card-header">
+        <h5 class="eco-card-title"><i class="bi bi-cpu-fill text-emerald-400"></i> Personalized Recycling Forecast (scikit-learn)</h5>
+        <span class="badge bg-surface text-muted">ML Projection</span>
+      </div>
+      <div id="citizenForecastBox" class="small text-muted">Loading personalized ML forecast...</div>
     </div>
   </div>
 </div>
@@ -522,6 +540,55 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
   const locBtn = document.getElementById("useMyLocationBtn");
+  let watchId = null;
+
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const R = 6371.0;
+    const toRad = d => (d * Math.PI) / 180.0;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function updateUserLocation(lat, lng) {
+    const pLat = document.getElementById("pickupLatInput");
+    const pLng = document.getElementById("pickupLngInput");
+    const rLat = document.getElementById("reportLatInput");
+    const rLng = document.getElementById("reportLngInput");
+    if (pLat) pLat.value = lat.toFixed(6);
+    if (pLng) pLng.value = lng.toFixed(6);
+    if (rLat) rLat.value = lat.toFixed(6);
+    if (rLng) rLng.value = lng.toFixed(6);
+
+    if (userMarker) citizenMap.removeLayer(userMarker);
+    userMarker = L.circleMarker([lat, lng], {
+      radius: 9,
+      fillColor: "#2563eb",
+      color: "#ffffff",
+      weight: 3,
+      fillOpacity: 1
+    }).addTo(citizenMap).bindPopup("<strong>Live Location Attached</strong>").openPopup();
+    citizenMap.setView([lat, lng], 14);
+
+    if (loadedBins.length > 0) {
+      let nearest = null;
+      let minDist = Infinity;
+      loadedBins.forEach(b => {
+        if (b.latitude == null || b.longitude == null) return;
+        const d = haversineKm(lat, lng, b.latitude, b.longitude);
+        if (d < minDist) {
+          minDist = d;
+          nearest = b;
+        }
+      });
+      const nb = document.getElementById("nearestBinBadge");
+      if (nb && nearest) {
+        nb.innerHTML = `<i class="bi bi-compass text-emerald-400 me-1"></i> Nearest bin: <strong>${nearest.bin_code}</strong> (${minDist.toFixed(2)} km away, ${nearest.fill_level}% full)`;
+      }
+    }
+  }
+
   if (locBtn) {
     locBtn.addEventListener("click", function () {
       if (!navigator.geolocation) {
@@ -529,31 +596,46 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       locBtn.disabled = true;
-      locBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Locating...';
-      navigator.geolocation.getCurrentPosition(
+      locBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Tracking...';
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      watchId = navigator.geolocation.watchPosition(
         pos => {
-          const lat = pos.coords.latitude;
-          const lng = pos.coords.longitude;
-          if (userMarker) citizenMap.removeLayer(userMarker);
-          userMarker = L.circleMarker([lat, lng], {
-            radius: 9,
-            fillColor: "#2563eb",
-            color: "#ffffff",
-            weight: 3,
-            fillOpacity: 1
-          }).addTo(citizenMap).bindPopup("<strong>You are here</strong>").openPopup();
-          citizenMap.setView([lat, lng], 14);
+          updateUserLocation(pos.coords.latitude, pos.coords.longitude);
           locBtn.disabled = false;
-          locBtn.innerHTML = '<i class="bi bi-crosshair"></i> Use My Location';
+          locBtn.innerHTML = '<i class="bi bi-broadcast text-white"></i> Live GPS Active';
         },
         () => {
           alert("Unable to retrieve your location. Please allow location access.");
           locBtn.disabled = false;
-          locBtn.innerHTML = '<i class="bi bi-crosshair"></i> Use My Location';
-        }
+          locBtn.innerHTML = '<i class="bi bi-crosshair"></i> Use Live Location';
+        },
+        { enableHighAccuracy: true, maximumAge: 10000 }
       );
     });
   }
+
+  // 3. Personalized ML Recycling Forecast
+  fetch("{{ url_for('views.citizen_api_ml_forecast') }}", { headers: { "Accept": "application/json" } })
+    .then(r => r.json())
+    .then(f => {
+      const box = document.getElementById("citizenForecastBox");
+      if (!box) return;
+      if (!f.unlocked) {
+        box.innerHTML = `<div class="alert alert-info py-2 mb-0"><i class="bi bi-info-circle me-1"></i> ${f.message || "Collect more pickups to unlock forecast"}</div>`;
+      } else {
+        box.innerHTML = `
+          <div class="row g-3 align-items-center">
+            <div class="col-md-3"><div class="p-2 rounded bg-surface"><strong>${f.projected_monthly_kg} kg</strong><div class="text-muted">Projected Monthly Recycling</div></div></div>
+            <div class="col-md-3"><div class="p-2 rounded bg-surface"><strong>+${f.projected_monthly_points} pts</strong><div class="text-muted">Projected Monthly Eco-Points</div></div></div>
+            <div class="col-md-3"><div class="p-2 rounded bg-surface"><strong>${f.projected_next_pickup_kg} kg</strong><div class="text-muted">Next Pickup Estimate</div></div></div>
+            <div class="col-md-3"><div class="p-2 rounded bg-surface"><strong>R²=${f.r2} | MAE=${f.mae}</strong><div class="text-muted">${f.model} (${f.sample_count} samples)</div></div></div>
+          </div>`;
+      }
+    })
+    .catch(() => {
+      const box = document.getElementById("citizenForecastBox");
+      if (box) box.textContent = "Collect more pickups to unlock forecast.";
+    });
 });
 </script>
 {% endblock %}

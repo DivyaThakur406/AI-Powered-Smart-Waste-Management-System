@@ -35,7 +35,9 @@ from app.models import (
     AuditLog,
 )
 from app.services.ai_service import AIService
+from app.services.authenticity_service import verify_image_authenticity
 from app.services.bin_service import BinService
+from app.services.ml_analytics_service import MLAnalyticsService
 from app.services.stats_service import StatsService
 from app.services.portal_service import PickupService, NotificationService, AuditService
 from app.utils.decorators import admin_required, staff_required, staff_only_required, citizen_required, role_required
@@ -121,12 +123,33 @@ def waste_classifier():
     if request.method == "POST":
         file = request.files.get("image")
         notes = request.form.get("notes", "")
+        capture_source = (request.form.get("capture_source") or "upload").strip().lower()
+        try:
+            capture_lat = float(request.form.get("capture_lat")) if request.form.get("capture_lat") else None
+            capture_lng = float(request.form.get("capture_lng")) if request.form.get("capture_lng") else None
+        except (TypeError, ValueError):
+            capture_lat = capture_lng = None
         if file and file.filename != "":
             try:
-                result = AIService.classify_image(file, user_id=current_user.id, notes=notes)
-                current_user.eco_points = (current_user.eco_points or 0) + 15
-                db.session.commit()
-                flash(f"Classified as {result['display_name']} ({result['confidence']}%)! +15 Eco-Points earned.", "success")
+                result = AIService.classify_image(
+                    file,
+                    user_id=current_user.id,
+                    notes=notes,
+                    capture_source=capture_source,
+                    capture_lat=capture_lat,
+                    capture_lng=capture_lng,
+                )
+                if result.get("needs_admin_review"):
+                    flash(
+                        f"Classified as {result['display_name']} ({result['confidence']}%) — flagged for Admin Review "
+                        f"({result['authenticity']['authenticity_label']}: {result['authenticity']['reasons_text']}). "
+                        "Eco-Points are held pending review.",
+                        "warning",
+                    )
+                else:
+                    current_user.eco_points = (current_user.eco_points or 0) + 15
+                    db.session.commit()
+                    flash(f"Classified as {result['display_name']} ({result['confidence']}%)! +15 Eco-Points earned.", "success")
             except (ValueError, RuntimeError) as exc:
                 flash(f"{exc}", "danger")
             except Exception as exc:
@@ -1239,7 +1262,44 @@ def staff_complete_pickup(pickup_id):
             notes=request.form.get("completion_notes"),
             photo_file=request.files.get("completion_photo"),
         )
-        flash(f"Pickup {req.request_code} completed ({req.actual_weight_kg:.1f} kg)!", "success")
+        if req.completion_photo:
+            col_folder = current_app.config.get("COLLECTION_UPLOADS")
+            if col_folder:
+                proof_path = Path(col_folder) / req.completion_photo
+                if proof_path.exists():
+                    auth_res = verify_image_authenticity(
+                        proof_path,
+                        capture_source=(request.form.get("capture_source") or "upload").strip().lower(),
+                        capture_lat=current_user.last_lat,
+                        capture_lng=current_user.last_lng,
+                    )
+                    req.proof_sha256 = auth_res["sha256"]
+                    req.proof_phash = auth_res["phash"]
+                    req.proof_authenticity_score = auth_res["authenticity_score"]
+                    req.proof_authenticity_label = auth_res["authenticity_label"]
+                    req.proof_authenticity_reasons = auth_res["reasons_text"]
+                    review_reasons = []
+                    if auth_res["needs_admin_review"]:
+                        review_reasons.append(f"{auth_res['authenticity_label']}: {auth_res['reasons_text']}")
+                    try:
+                        ai_proof = AIService.classify_saved_image(proof_path)
+                        req.proof_predicted_category = ai_proof["category"]
+                        req_cat = (req.waste_category or "").strip().lower()
+                        ai_stream = (ai_proof.get("stream") or "").strip().lower()
+                        if req_cat and ai_proof["category"] != req_cat and req_cat not in ai_stream:
+                            review_reasons.append(
+                                f"Proof category mismatch (expected {req_cat}, AI detected {ai_proof['category']} {ai_proof['confidence']}%)"
+                            )
+                    except Exception:
+                        pass
+                    if review_reasons:
+                        req.needs_admin_review = True
+                        req.proof_authenticity_reasons = "; ".join(review_reasons)
+                    db.session.commit()
+        if req.needs_admin_review:
+            flash(f"Pickup {req.request_code} completed, but proof was flagged for Admin Review: {req.proof_authenticity_reasons}", "warning")
+        else:
+            flash(f"Pickup {req.request_code} completed ({req.actual_weight_kg:.1f} kg)!", "success")
     except PermissionError as exc:
         flash(str(exc), "danger")
     except Exception as exc:
@@ -1686,6 +1746,15 @@ def admin_api_map_data():
         )
         .all()
     )
+    staff_users = (
+        User.query.filter(
+            User.role == "staff",
+            User.is_active == True,
+            User.last_lat.isnot(None),
+            User.last_lng.isnot(None),
+        )
+        .all()
+    )
     return jsonify({
         "bins": [_serialize_map_bin(b) for b in bins_list],
         "pickups": [
@@ -1701,6 +1770,17 @@ def admin_api_map_data():
                 "zone_name": p.zone.name if p.zone else "Unassigned",
             }
             for p in active_pickups
+        ],
+        "staff_locations": [
+            {
+                "id": s.id,
+                "full_name": s.full_name,
+                "shift_status": s.shift_status or "on_duty",
+                "latitude": s.last_lat,
+                "longitude": s.last_lng,
+                "last_gps_at": s.last_gps_at.strftime("%d %b %Y, %H:%M UTC") if s.last_gps_at else "N/A",
+            }
+            for s in staff_users
         ],
     })
 
@@ -1767,4 +1847,75 @@ def staff_api_assigned_route():
             for p in assigned_pickups
         ],
         "bins": [_serialize_map_bin(b) for b in zone_bins],
+    })
+
+
+@views_bp.route("/citizen/api/ml-forecast")
+@login_required
+@role_required("citizen")
+def citizen_api_ml_forecast():
+    """Personalized Recycling Forecast (scikit-learn Ridge) for logged-in Citizen."""
+    return jsonify(MLAnalyticsService.forecast_citizen_recycling(current_user.id))
+
+
+@views_bp.route("/staff/api/ml-insights")
+@login_required
+@role_required("staff")
+def staff_api_ml_insights():
+    """Zone Bin Overflow Prediction (RandomForestRegressor) + Smart Route Priority Scoring."""
+    overflow = MLAnalyticsService.predict_zone_bin_overflow(current_user.zone_id)
+    ranked_tasks = MLAnalyticsService.rank_staff_tasks(current_user)
+    return jsonify({
+        "overflow_forecast": overflow,
+        "ranked_tasks": ranked_tasks,
+    })
+
+
+@views_bp.route("/staff/api/location", methods=["POST"])
+@login_required
+@role_required("staff")
+def staff_api_location():
+    """Persist live driver GPS coordinates and timestamp in PostgreSQL."""
+    data = request.get_json(silent=True) or {}
+    try:
+        lat = float(data.get("latitude"))
+        lng = float(data.get("longitude"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid GPS coordinates"}), 400
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+        return jsonify({"error": "GPS coordinates out of valid range"}), 400
+    current_user.last_lat = lat
+    current_user.last_lng = lng
+    current_user.last_gps_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({
+        "success": True,
+        "latitude": lat,
+        "longitude": lng,
+        "last_gps_at": current_user.last_gps_at.isoformat(),
+    })
+
+
+@views_bp.route("/staff/api/shift-status", methods=["POST"])
+@login_required
+@role_required("staff")
+def staff_api_shift_status():
+    """Persist Staff Shift Status (on_duty, on_break, off_duty) in PostgreSQL."""
+    data = request.get_json(silent=True) or {}
+    status = (data.get("shift_status") or "").strip().lower()
+    if status not in ("on_duty", "on_break", "off_duty"):
+        return jsonify({"error": "Invalid shift status"}), 400
+    current_user.shift_status = status
+    db.session.commit()
+    return jsonify({"success": True, "shift_status": status})
+
+
+@views_bp.route("/admin/api/ml-insights")
+@login_required
+@role_required("admin")
+def admin_api_ml_insights():
+    """City-wide 7-day demand forecast, IsolationForest anomaly queue, and Model Health telemetry."""
+    return jsonify({
+        "demand_forecast": MLAnalyticsService.forecast_city_demand(),
+        "anomaly_fraud": MLAnalyticsService.detect_anomalies_and_fraud(),
     })

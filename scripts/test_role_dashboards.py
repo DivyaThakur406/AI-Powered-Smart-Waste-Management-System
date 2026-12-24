@@ -258,10 +258,10 @@ def run_role_dashboard_tests():
     }, follow_redirects=False)
     assert r_setup.status_code == 302 and "/admin/dashboard" in r_setup.headers["Location"]
 
-    # Calling /switch-role/staff when no staff exists must NOT show broken demo error
-    r_sw = fresh_client.get("/switch-role/staff", follow_redirects=True)
+    # Calling /switch-role/staff must be blocked (403) and never show broken demo error
+    r_sw = fresh_client.get("/switch-role/staff", follow_redirects=False)
+    assert r_sw.status_code == 403
     assert b"Requested demonstration account not found in database" not in r_sw.data
-    assert b"No active Staff account exists yet" in r_sw.data
 
     # Admin creates Staff account
     r_mk_staff = fresh_client.post("/users/new", data={

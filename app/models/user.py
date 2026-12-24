@@ -19,6 +19,10 @@ class User(UserMixin, db.Model):
     role = db.Column(db.String(20), nullable=False, default="citizen", index=True)  # 'admin', 'staff', 'citizen'
     zone_id = db.Column(db.Integer, db.ForeignKey("zones.id", ondelete="SET NULL"), nullable=True)
     eco_points = db.Column(db.Integer, default=0, nullable=False)
+    shift_status = db.Column(db.String(20), default="on_duty", nullable=False)  # 'on_duty', 'on_break', 'off_duty'
+    last_lat = db.Column(db.Float, nullable=True)
+    last_lng = db.Column(db.Float, nullable=True)
+    last_gps_at = db.Column(db.DateTime, nullable=True)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

@@ -31,6 +31,13 @@ class PickupRequest(db.Model):
     # Lifecycle: 'pending' -> 'assigned' -> 'accepted' -> 'in_progress' -> 'completed' | 'missed' | 'cancelled'
     completion_photo = db.Column(db.String(255), nullable=True)
     completion_notes = db.Column(db.Text, nullable=True)
+    proof_sha256 = db.Column(db.String(64), nullable=True)
+    proof_phash = db.Column(db.String(32), nullable=True)
+    proof_authenticity_score = db.Column(db.Float, nullable=True)
+    proof_authenticity_label = db.Column(db.String(40), nullable=True)
+    proof_authenticity_reasons = db.Column(db.Text, nullable=True)
+    proof_predicted_category = db.Column(db.String(50), nullable=True)
+    needs_admin_review = db.Column(db.Boolean, default=False, nullable=False, index=True)
 
     accepted_at = db.Column(db.DateTime, nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True)

@@ -1,6 +1,7 @@
 import json
 import logging
 import time
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -254,7 +255,38 @@ class AIService:
         return np.expand_dims(arr, axis=0).astype(np.float32)
 
     @classmethod
-    def classify_image(cls, file_storage, user_id=None, notes=None) -> dict:
+    def classify_saved_image(cls, save_path: Path) -> dict:
+        """Run MobileNetV2 ONNX inference on an already-saved image file."""
+        session = cls.get_model()
+        if session is None:
+            raise RuntimeError("AI Classification Model is currently unavailable.")
+        with Image.open(str(save_path)) as pil_img:
+            input_tensor = cls._preprocess_image(pil_img)
+        input_name = session.get_inputs()[0].name
+        logits = session.run(None, {input_name: input_tensor})[0][0]
+        exp_logits = np.exp(logits - np.max(logits))
+        probabilities = exp_logits / np.sum(exp_logits)
+        top_idx = int(np.argmax(probabilities))
+        predicted_category = cls._classes[top_idx]
+        confidence = float(probabilities[top_idx])
+        meta = CATEGORIES_METADATA.get(predicted_category, CATEGORIES_METADATA["trash"])
+        return {
+            "category": predicted_category,
+            "stream": meta["stream"],
+            "display_name": meta["display_name"],
+            "confidence": round(confidence * 100, 1),
+        }
+
+    @classmethod
+    def classify_image(
+        cls,
+        file_storage,
+        user_id=None,
+        notes=None,
+        capture_source: str = "upload",
+        capture_lat: float = None,
+        capture_lng: float = None,
+    ) -> dict:
         """
         Validate, preprocess, and classify waste image using genuine MobileNetV2 ONNX inference.
         Raises ValueError for invalid/corrupt images.
@@ -327,6 +359,14 @@ class AIService:
 
         meta = CATEGORIES_METADATA.get(predicted_category, CATEGORIES_METADATA["trash"])
 
+        from app.services.authenticity_service import verify_image_authenticity
+        auth_res = verify_image_authenticity(
+            save_path,
+            capture_source=capture_source,
+            capture_lat=capture_lat,
+            capture_lng=capture_lng,
+        )
+
         log_entry = ClassificationLog(
             user_id=user_id,
             image_filename=saved_filename,
@@ -334,6 +374,15 @@ class AIService:
             confidence_score=confidence,
             recommended_bin_type=meta["bin_type"],
             user_notes=notes,
+            image_sha256=auth_res["sha256"],
+            image_phash=auth_res["phash"],
+            authenticity_score=auth_res["authenticity_score"],
+            authenticity_label=auth_res["authenticity_label"],
+            authenticity_reasons=auth_res["reasons_text"],
+            needs_admin_review=auth_res["needs_admin_review"],
+            capture_latitude=capture_lat,
+            capture_longitude=capture_lng,
+            capture_timestamp=datetime.utcnow() if capture_source == "camera" else None,
         )
         db.session.add(log_entry)
         db.session.commit()
@@ -353,5 +402,7 @@ class AIService:
             "top_predictions": top_predictions,
             "decomposition_time": meta["decomposition_time"],
             "tips": meta["tips"],
+            "authenticity": auth_res,
+            "needs_admin_review": auth_res["needs_admin_review"],
             "created_at": log_entry.created_at.strftime("%Y-%m-%d %H:%M"),
         }

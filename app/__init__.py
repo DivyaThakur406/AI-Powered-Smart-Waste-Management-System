@@ -88,6 +88,18 @@ def create_app(config_name: str = None) -> Flask:
             if "eco_points" not in cols:
                 db.session.execute(sa_text("ALTER TABLE users ADD COLUMN eco_points INTEGER NOT NULL DEFAULT 0"))
                 db.session.commit()
+            if "shift_status" not in cols:
+                db.session.execute(sa_text("ALTER TABLE users ADD COLUMN shift_status VARCHAR(20) NOT NULL DEFAULT 'on_duty'"))
+                db.session.commit()
+            if "last_lat" not in cols:
+                db.session.execute(sa_text("ALTER TABLE users ADD COLUMN last_lat FLOAT"))
+                db.session.commit()
+            if "last_lng" not in cols:
+                db.session.execute(sa_text("ALTER TABLE users ADD COLUMN last_lng FLOAT"))
+                db.session.commit()
+            if "last_gps_at" not in cols:
+                db.session.execute(sa_text("ALTER TABLE users ADD COLUMN last_gps_at DATETIME"))
+                db.session.commit()
             pr_cols = {c["name"] for c in sa_inspect(db.engine).get_columns("pickup_requests")}
             if "priority" not in pr_cols:
                 db.session.execute(sa_text("ALTER TABLE pickup_requests ADD COLUMN priority VARCHAR(20) NOT NULL DEFAULT 'normal'"))
@@ -101,6 +113,33 @@ def create_app(config_name: str = None) -> Flask:
             if "qr_verified_at" not in pr_cols:
                 db.session.execute(sa_text("ALTER TABLE pickup_requests ADD COLUMN qr_verified_at DATETIME"))
                 db.session.commit()
+            for col_name, col_def in [
+                ("proof_sha256", "VARCHAR(64)"),
+                ("proof_phash", "VARCHAR(32)"),
+                ("proof_authenticity_score", "FLOAT"),
+                ("proof_authenticity_label", "VARCHAR(40)"),
+                ("proof_authenticity_reasons", "TEXT"),
+                ("proof_predicted_category", "VARCHAR(50)"),
+                ("needs_admin_review", "BOOLEAN NOT NULL DEFAULT 0"),
+            ]:
+                if col_name not in pr_cols:
+                    db.session.execute(sa_text(f"ALTER TABLE pickup_requests ADD COLUMN {col_name} {col_def}"))
+                    db.session.commit()
+            cl_cols = {c["name"] for c in sa_inspect(db.engine).get_columns("classification_logs")}
+            for col_name, col_def in [
+                ("image_sha256", "VARCHAR(64)"),
+                ("image_phash", "VARCHAR(32)"),
+                ("authenticity_score", "FLOAT"),
+                ("authenticity_label", "VARCHAR(40)"),
+                ("authenticity_reasons", "TEXT"),
+                ("needs_admin_review", "BOOLEAN NOT NULL DEFAULT 0"),
+                ("capture_latitude", "FLOAT"),
+                ("capture_longitude", "FLOAT"),
+                ("capture_timestamp", "DATETIME"),
+            ]:
+                if col_name not in cl_cols:
+                    db.session.execute(sa_text(f"ALTER TABLE classification_logs ADD COLUMN {col_name} {col_def}"))
+                    db.session.commit()
             for tbl in ("zones", "bins", "pickup_requests", "notifications"):
                 t_cols = {c["name"] for c in sa_inspect(db.engine).get_columns(tbl)}
                 if "provenance" not in t_cols:
