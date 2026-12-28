@@ -592,7 +592,39 @@ def resolve_alert(alert_id):
 # 8. COLLECTIONS MANAGEMENT
 # -----------------------------------------------------------------------------
 
+@views_bp.route("/alerts/<int:alert_id>/dispatch", methods=["POST"])
+@admin_required
+def dispatch_alert(alert_id):
+    """Convert an active Alert into a scheduled CollectionRecord dispatch with one click."""
+    alert = Alert.query.get_or_404(alert_id)
+    if not alert.bin_id:
+        flash("Cannot create dispatch: alert is not linked to a smart bin.", "warning")
+        return redirect(url_for("views.alerts"))
+
+    staff_id = request.form.get("staff_id", type=int)
+    if not staff_id and alert.bin and alert.bin.zone_id:
+        zone_staff = User.query.filter_by(role="staff", is_active=True, zone_id=alert.bin.zone_id).first()
+        if zone_staff:
+            staff_id = zone_staff.id
+
+    record = CollectionRecord(
+        bin_id=alert.bin_id,
+        staff_id=staff_id,
+        scheduled_date=datetime.utcnow(),
+        status="scheduled",
+        fill_level_before=alert.bin.current_fill_level if alert.bin else None,
+        route_notes=f"Dispatched from Alert #ALT-{alert.id:04d}: {alert.message}",
+    )
+    if alert.status == "open":
+        alert.acknowledge()
+    db.session.add(record)
+    db.session.commit()
+    flash(f"Scheduled dispatch for {alert.bin.bin_code} from Alert #ALT-{alert.id:04d}!", "success")
+    return redirect(request.referrer or url_for("views.collections"))
+
+
 @views_bp.route("/collections")
+@views_bp.route("/staff/dispatches")
 @staff_required
 def collections():
     """Sanitation collection runs, scheduling, and historical records."""
@@ -603,14 +635,27 @@ def collections():
         "completed": ("completed",),
     }
 
-    query = CollectionRecord.query.outerjoin(Bin, CollectionRecord.bin_id == Bin.id)
+    query = (
+        CollectionRecord.query
+        .outerjoin(Bin, CollectionRecord.bin_id == Bin.id)
+        .outerjoin(Zone, Bin.zone_id == Zone.id)
+    )
     if status_filter != "all":
         allowed = status_aliases.get(status_filter, (status_filter,))
         query = query.filter(func.lower(CollectionRecord.status).in_(allowed))
 
-    # If sanitation staff, show their assigned tasks or unassigned dispatches in their zone
+    # If sanitation staff, show their assigned tasks OR unassigned dispatches in their zone (case/whitespace normalized)
     if current_user.is_staff:
-        if current_user.zone_id:
+        if current_user.zone_id and current_user.zone:
+            norm_zone = current_user.zone.name.strip().lower()
+            query = query.filter(
+                (CollectionRecord.staff_id == current_user.id)
+                | (
+                    (CollectionRecord.staff_id.is_(None))
+                    & ((Bin.zone_id == current_user.zone_id) | (func.lower(func.trim(Zone.name)) == norm_zone))
+                )
+            )
+        elif current_user.zone_id:
             query = query.filter(
                 (CollectionRecord.staff_id == current_user.id)
                 | ((CollectionRecord.staff_id.is_(None)) & (Bin.zone_id == current_user.zone_id))
@@ -622,7 +667,7 @@ def collections():
 
     records = query.order_by(CollectionRecord.scheduled_date.desc()).all()
 
-    staff_members = User.query.filter_by(role="staff", is_active=True).all()
+    staff_members = User.query.filter_by(role="staff", is_active=True).order_by(User.full_name).all()
     bins_available = Bin.query.order_by(Bin.bin_code).all()
 
     return render_template(
@@ -633,6 +678,26 @@ def collections():
         selected_status=status_filter,
         page_title="Collections"
     )
+
+
+@views_bp.route("/collections/<int:record_id>/assign", methods=["POST"])
+@admin_required
+def assign_collection_staff(record_id):
+    """Admin assigns or reassigns a CollectionRecord dispatch to a registered staff user."""
+    record = CollectionRecord.query.get_or_404(record_id)
+    staff_id = request.form.get("staff_id", type=int)
+    if staff_id:
+        staff = User.query.filter_by(id=staff_id, role="staff", is_active=True).first()
+        if not staff:
+            flash("Selected user is not an active Staff member.", "danger")
+            return redirect(url_for("views.collections"))
+        record.staff_id = staff.id
+        flash(f"Dispatch #{record.id} assigned to {staff.full_name}.", "success")
+    else:
+        record.staff_id = None
+        flash(f"Dispatch #{record.id} set to Unassigned.", "info")
+    db.session.commit()
+    return redirect(request.referrer or url_for("views.collections"))
 
 
 @views_bp.route("/collections/new", methods=["POST"])
@@ -646,6 +711,9 @@ def create_collection():
         notes = request.form.get("route_notes", "")
 
         sched_dt = datetime.strptime(scheduled_date_str, "%Y-%m-%dT%H:%M") if scheduled_date_str else datetime.utcnow()
+
+        if not staff_id and current_user.is_staff:
+            staff_id = current_user.id
 
         record = CollectionRecord(
             bin_id=bin_id,

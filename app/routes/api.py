@@ -332,6 +332,49 @@ def api_staff_tasks():
     }), 200
 
 
+@api_bp.route("/staff/dispatches", methods=["GET"])
+@staff_only_required
+def api_staff_dispatches():
+    """Staff-only API returning assigned or unassigned zone CollectionRecord dispatches."""
+    from sqlalchemy import func
+    from app.models import CollectionRecord
+    status_filter = (request.args.get("status") or "all").strip().lower()
+    status_aliases = {
+        "scheduled": ("scheduled", "pending", "assigned"),
+        "in_progress": ("in_progress", "accepted"),
+        "completed": ("completed",),
+    }
+    query = (
+        CollectionRecord.query
+        .outerjoin(Bin, CollectionRecord.bin_id == Bin.id)
+        .outerjoin(Zone, Bin.zone_id == Zone.id)
+    )
+    if status_filter != "all":
+        allowed = status_aliases.get(status_filter, (status_filter,))
+        query = query.filter(func.lower(CollectionRecord.status).in_(allowed))
+
+    if current_user.zone_id and current_user.zone:
+        norm_zone = current_user.zone.name.strip().lower()
+        query = query.filter(
+            (CollectionRecord.staff_id == current_user.id)
+            | (
+                (CollectionRecord.staff_id.is_(None))
+                & ((Bin.zone_id == current_user.zone_id) | (func.lower(func.trim(Zone.name)) == norm_zone))
+            )
+        )
+    elif current_user.zone_id:
+        query = query.filter(
+            (CollectionRecord.staff_id == current_user.id)
+            | ((CollectionRecord.staff_id.is_(None)) & (Bin.zone_id == current_user.zone_id))
+        )
+    else:
+        query = query.filter(
+            (CollectionRecord.staff_id == current_user.id) | (CollectionRecord.staff_id.is_(None))
+        )
+    records = query.order_by(CollectionRecord.scheduled_date.desc()).all()
+    return jsonify({"count": len(records), "dispatches": [r.to_dict() for r in records]}), 200
+
+
 @api_bp.route("/staff/tasks/<int:pickup_id>/status", methods=["POST"])
 @staff_only_required
 def api_staff_update_task_status(pickup_id):

@@ -486,6 +486,16 @@
                     </form>
                     {% endif %}
 
+                    <!-- Convert Alert to Dispatch Button (Admin only, when bin linked) -->
+                    {% if current_user.is_admin and alert.bin and alert.status != 'resolved' %}
+                    <form method="POST" action="{{ url_for('views.dispatch_alert', alert_id=alert.id) }}" class="d-inline">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="btn btn-sm btn-primary py-1 px-2" title="Convert Alert into Scheduled Dispatch">
+                        <i class="bi bi-truck"></i> Dispatch
+                      </button>
+                    </form>
+                    {% endif %}
+
                     <!-- Resolve Button (Open or Ack alerts, Staff & Admin) -->
                     {% if alert.status != 'resolved' and current_user.role in ['admin', 'staff'] %}
                     <form method="POST" action="{{ url_for('views.resolve_alert', alert_id=alert.id) }}" class="d-inline">

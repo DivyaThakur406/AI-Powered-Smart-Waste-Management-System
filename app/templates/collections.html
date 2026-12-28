@@ -55,10 +55,23 @@
               <br><small class="text-muted">{{ col.bin.name if col.bin else '' }} ({{ col.bin.zone.name if col.bin and col.bin.zone else 'Zone' }})</small>
             </td>
             <td>
+              {% if current_user.is_admin %}
+              <form method="POST" action="{{ url_for('views.assign_collection_staff', record_id=col.id) }}" class="d-flex align-items-center gap-1">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <select name="staff_id" class="form-select form-select-sm bg-surface text-dark border-secondary border-opacity-25" style="min-width: 140px;">
+                  <option value="">Unassigned</option>
+                  {% for staff in staff_members %}
+                  <option value="{{ staff.id }}" {% if col.staff_id == staff.id %}selected{% endif %}>{{ staff.full_name }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-surface py-1 px-2" title="Assign Staff">Assign</button>
+              </form>
+              {% else %}
               <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-person-badge text-primary"></i>
-                <span>{{ col.staff.full_name if col.staff else 'Unassigned' }}</span>
+                <span>{{ col.staff.full_name if col.staff else 'Unassigned (Zone Pool)' }}</span>
               </div>
+              {% endif %}
             </td>
             <td>
               <small>{{ col.scheduled_date.strftime('%Y-%m-%d %H:%M') }}</small>
@@ -160,8 +173,8 @@
             <label class="form-label-custom">Target Smart Bin *</label>
             <select name="bin_id" class="form-control-custom" required>
               {% for b in bins %}
-                <option value="{{ b.id }}" {% if b.current_fill_level >= 70 %}selected{% endif %}>
-                  {{ b.bin_code }} - {{ b.name }} ({{ b.current_fill_level }}% Full)
+                <option value="{{ b.id }}" {% if (current_user.zone_id and b.zone_id == current_user.zone_id) or (not current_user.zone_id and b.current_fill_level >= 70) %}selected{% endif %}>
+                  {{ b.bin_code }} - {{ b.name }} [{{ b.zone.name if b.zone else 'Zone' }}] ({{ b.current_fill_level }}% Full)
                 </option>
               {% endfor %}
             </select>
@@ -171,7 +184,7 @@
             <label class="form-label-custom">Assign Driver / Staff *</label>
             <select name="staff_id" class="form-control-custom" required>
               {% for staff in staff_members %}
-                <option value="{{ staff.id }}">{{ staff.full_name }} ({{ staff.username }})</option>
+                <option value="{{ staff.id }}" {% if current_user.is_staff and staff.id == current_user.id %}selected{% endif %}>{{ staff.full_name }} ({{ staff.username }})</option>
               {% endfor %}
             </select>
           </div>
