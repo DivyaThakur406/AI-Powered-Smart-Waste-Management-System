@@ -243,6 +243,7 @@
                 <br><small class="text-muted">{{ p.preferred_date.strftime('%d %b, %H:%M') }}</small>
                 {% if p.qr_token %}
                 <br><small class="font-mono text-emerald-400">QR: {{ p.qr_token }}{% if p.qr_verified %} &check;{% endif %}</small>
+                <a href="{{ url_for('views.citizen_pickup_qr', pickup_id=p.id) }}" download="{{ p.request_code }}-qr.png" target="_blank" class="badge bg-surface border border-secondary border-opacity-25 text-dark text-decoration-none ms-1" title="View / Download QR Code"><i class="bi bi-qr-code"></i> QR</a>
                 {% endif %}
                 {% if p.completion_pin %}
                 <br><span class="badge bg-info text-dark mt-1">PIN: {{ p.completion_pin }}{% if p.pin_verified %} &check;{% endif %}</span>
@@ -500,12 +501,16 @@ document.addEventListener("DOMContentLoaded", function () {
       showEmptyChart("citizenCategoryWrap", "No recorded data yet");
     });
 
-  // 2. Citizen Smart Bin Locator (Leaflet)
+  // 2. Citizen Smart Bin Locator (Leaflet) + Click-to-Pick Pickup Coordinates
   const citizenMap = L.map("citizenBinMap").setView([12.9716, 77.5946], 12);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: "&copy; OpenStreetMap contributors"
   }).addTo(citizenMap);
+
+  citizenMap.on("click", function (e) {
+    updateUserLocation(e.latlng.lat, e.latlng.lng);
+  });
 
   let userMarker = null;
   let loadedBins = [];

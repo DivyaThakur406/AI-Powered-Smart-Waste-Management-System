@@ -146,12 +146,18 @@
                 <form method="POST" action="{{ url_for('views.staff_miss_pickup', pickup_id=task.id) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <div class="modal-body p-4">
-                    <label class="form-label-custom">Reason / Operational Issue *</label>
+                    <label class="form-label-custom">Escalation Type *</label>
+                    <select name="issue_type" class="form-control-custom mb-3" required>
+                      <option value="Blocked">Blocked Access</option>
+                      <option value="Inaccessible">Inaccessible Location</option>
+                      <option value="Invalid Report">Invalid Report / Hazardous Mismatch</option>
+                    </select>
+                    <label class="form-label-custom">Reason / Escalation Note for Admin *</label>
                     <textarea name="missed_reason" class="form-control-custom" rows="3" placeholder="e.g. Gate locked, resident unavailable, road blocked..." required minlength="3"></textarea>
                   </div>
                   <div class="modal-footer modal-footer-custom">
                     <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-danger">Submit Missed Report</button>
+                    <button type="submit" class="btn btn-danger">Escalate to Admin</button>
                   </div>
                 </form>
               </div>
@@ -386,9 +392,10 @@
         <h5 class="eco-card-title"><i class="bi bi-bar-chart-fill text-info"></i> Weekly Task Progress</h5>
         <span class="badge bg-surface text-muted">This Week</span>
       </div>
-      <div id="staffWeeklyWrap" style="height: 260px; position: relative;">
+      <div id="staffWeeklyWrap" style="height: 220px; position: relative;">
         <canvas id="staffWeeklyChart"></canvas>
       </div>
+      <div id="staffShiftMetrics" class="small text-muted mt-2 pt-2 border-top border-secondary border-opacity-10"></div>
     </div>
   </div>
 
@@ -479,6 +486,11 @@ document.addEventListener("DOMContentLoaded", function () {
             scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
           }
         });
+      }
+      const sm = data.shift_metrics;
+      const smEl = document.getElementById("staffShiftMetrics");
+      if (sm && smEl) {
+        smEl.innerHTML = `Today: <strong>${sm.completed_today}</strong> done / <strong>${sm.assigned_active}</strong> active &bull; Weight: <strong>${sm.shift_weight_kg} kg</strong>${sm.avg_resolution_min != null ? ' &bull; Avg: <strong>' + sm.avg_resolution_min + ' min</strong>' : ''}`;
       }
     })
     .catch(() => showEmptyChart("staffWeeklyWrap", "No recorded data yet"));

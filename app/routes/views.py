@@ -1413,20 +1413,26 @@ def admin_review_pickup(pickup_id):
 @views_bp.route("/staff/pickups/<int:pickup_id>/miss", methods=["POST"])
 @staff_only_required
 def staff_miss_pickup(pickup_id):
-    """Sanitation Staff reports a missed pickup or operational issue."""
+    """Sanitation Staff escalates a pickup as Blocked / Inaccessible / Invalid Report to Admin."""
     try:
+        issue_type = (request.form.get("issue_type") or "Blocked / Inaccessible").strip()
+        reason = (request.form.get("missed_reason") or "").strip()
+        full_reason = f"[{issue_type}] {reason}" if reason else issue_type
         req = PickupService.update_staff_status(
             current_user,
             pickup_id,
             "missed",
-            notes=request.form.get("missed_reason"),
+            notes=full_reason,
         )
-        flash(f"Pickup {req.request_code} marked as Missed / Issue Reported.", "warning")
+        req.needs_admin_review = True
+        req.proof_authenticity_reasons = f"Escalated by Staff: {full_reason}"
+        db.session.commit()
+        flash(f"Pickup {req.request_code} escalated to Admin ({issue_type}).", "warning")
     except PermissionError as exc:
         flash(str(exc), "danger")
     except Exception as exc:
         db.session.rollback()
-        flash(f"Error reporting missed pickup: {exc}", "danger")
+        flash(f"Error escalating pickup: {exc}", "danger")
     return redirect(url_for("views.staff_dashboard"))
 
 
@@ -1583,6 +1589,28 @@ def staff_verify_qr(pickup_id):
     AuditService.log(current_user, "verify_pickup_qr", "pickup_request", req.id, f"QR verified for {req.request_code}")
     flash(f"QR Token verified for {req.request_code}!", "success")
     return redirect(url_for("views.staff_dashboard"))
+
+
+@views_bp.route("/citizen/pickups/<int:pickup_id>/qr.png")
+@citizen_required
+def citizen_pickup_qr(pickup_id):
+    """Generate and return a PNG QR code for the Citizen's own pickup request."""
+    req = PickupRequest.query.get_or_404(pickup_id)
+    if req.citizen_id != current_user.id:
+        return jsonify({"error": "Forbidden"}), 403
+    if not req.qr_token:
+        import secrets
+        req.qr_token = f"ECOQR-{secrets.token_hex(4).upper()}"
+        db.session.commit()
+    import qrcode
+    qr = qrcode.QRCode(version=1, box_size=8, border=2)
+    qr.add_data(f"{req.request_code}|{req.qr_token}")
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#064e3b", back_color="white")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return Response(buf.getvalue(), mimetype="image/png")
 
 
 @views_bp.route("/citizen/leaderboard")
@@ -1826,11 +1854,42 @@ def staff_api_charts():
     pending_count = pending_pickups + pending_collections
     has_data = (completed_count + pending_count) > 0
 
+    # Shift metrics for logged-in staff only
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_completed_reqs = PickupRequest.query.filter(
+        PickupRequest.staff_id == current_user.id,
+        PickupRequest.status == "completed",
+        func.coalesce(PickupRequest.completed_at, PickupRequest.updated_at) >= today_start,
+    ).all()
+    today_completed_cols = CollectionRecord.query.filter(
+        CollectionRecord.staff_id == current_user.id,
+        CollectionRecord.status == "completed",
+        func.coalesce(CollectionRecord.collected_at, CollectionRecord.updated_at) >= today_start,
+    ).all()
+
+    shift_weight_kg = round(
+        sum(float(r.actual_weight_kg or r.estimated_weight_kg or 0.0) for r in today_completed_reqs)
+        + sum(float(c.waste_weight_kg or 0.0) for c in today_completed_cols),
+        2,
+    )
+    res_minutes = [
+        (r.completed_at - (r.accepted_at or r.created_at)).total_seconds() / 60.0
+        for r in today_completed_reqs
+        if r.completed_at and (r.accepted_at or r.created_at)
+    ]
+    avg_resolution_min = round(sum(res_minutes) / len(res_minutes), 1) if res_minutes else None
+
     return jsonify({
         "weekly_tasks": {
             "labels": ["Completed", "Pending / Active"] if has_data else [],
             "values": [completed_count, pending_count] if has_data else [],
-        }
+        },
+        "shift_metrics": {
+            "completed_today": len(today_completed_reqs) + len(today_completed_cols),
+            "assigned_active": pending_count,
+            "shift_weight_kg": shift_weight_kg,
+            "avg_resolution_min": avg_resolution_min,
+        },
     })
 
 

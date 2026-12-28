@@ -148,6 +148,23 @@ def verify_image_authenticity(
             score -= 16.0
             reasons.append(f"Low high-frequency FFT spectrum ({stats['hf_ratio']}), typical of synthetic/upscaled images")
 
+        # 2b. OpenCV Resolution & Laplacian Blur Variance Check
+        w, h = img.size
+        stats["resolution"] = f"{w}x{h}"
+        if w < 128 or h < 128:
+            score -= 15.0
+            reasons.append(f"Low image resolution ({w}x{h}; minimum 128x128 recommended)")
+        try:
+            import cv2
+            gray_cv = cv2.cvtColor(np.asarray(img.convert("RGB")), cv2.COLOR_RGB2GRAY)
+            lap_var = float(cv2.Laplacian(gray_cv, cv2.CV_64F).var())
+            stats["laplacian_var"] = round(lap_var, 2)
+            if lap_var < 12.0:
+                score -= 12.0
+                reasons.append(f"Blurry or flat image detected (OpenCV Laplacian variance={lap_var:.1f})")
+        except Exception:
+            stats["laplacian_var"] = None
+
     # 3. Duplicate / Stock Photo detection in PostgreSQL
     try:
         exact_dup = (
