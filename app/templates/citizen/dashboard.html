@@ -88,12 +88,23 @@
       </div>
       <form method="POST" action="{{ url_for('views.waste_classifier') }}" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="capture_source" id="captureSourceInput" value="upload">
+        <input type="hidden" name="capture_lat" id="captureLatInput">
+        <input type="hidden" name="capture_lng" id="captureLngInput">
         <div class="upload-dropzone mb-3">
           <input type="file" name="image" id="wasteImageInput" accept="image/*" class="d-none" required>
           <div class="dropzone-icon"><i class="bi bi-cloud-arrow-up"></i></div>
           <h6 class="fw-bold mb-1">Upload waste photo for AI classification</h6>
           <p class="text-muted small mb-2">Get predicted category, confidence score &amp; disposal bin guidance</p>
-          <span class="btn btn-sm btn-surface"><i class="bi bi-camera"></i> Browse File</span>
+          <div class="d-flex justify-content-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-emerald" onclick="event.stopPropagation(); openLiveCameraModal();">
+              <i class="bi bi-camera-video"></i> Live Camera Capture
+            </button>
+            <button type="button" class="btn btn-sm btn-surface" onclick="event.stopPropagation(); document.getElementById('captureSourceInput').value='upload'; document.getElementById('wasteImageInput').click();">
+              <i class="bi bi-folder2-open"></i> Choose Image
+            </button>
+          </div>
+          <div id="cameraInlineError" class="alert alert-warning py-2 px-3 small mt-2 mb-0 d-none text-start"></div>
         </div>
         <div id="uploadPreviewBox" class="mb-3 d-none text-center">
           <img id="uploadPreviewImg" src="" alt="Waste Preview" class="rounded img-fluid border border-secondary border-opacity-25" style="max-height: 160px;">
@@ -424,7 +435,151 @@
 </div>
 {% endblock %}
 
+<!-- Live In-Browser Camera Modal (getUserMedia) -->
+<div class="modal fade" id="liveCameraModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modal-content-custom">
+      <div class="modal-header modal-header-custom">
+        <h5 class="modal-title fs-6"><i class="bi bi-camera-video text-emerald-400 me-2"></i>Live Camera Capture</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close" onclick="stopLiveCamera()"></button>
+      </div>
+      <div class="modal-body p-3 text-center">
+        <div id="cameraModalError" class="alert alert-warning py-2 small d-none text-start"></div>
+        <video id="liveCameraVideo" autoplay playsinline muted class="w-100 rounded bg-dark border border-secondary border-opacity-25" style="max-height: 320px; object-fit: cover;"></video>
+        <canvas id="liveCameraCanvas" class="d-none"></canvas>
+      </div>
+      <div class="modal-footer modal-footer-custom justify-content-between">
+        <button type="button" class="btn btn-surface" data-bs-dismiss="modal" onclick="stopLiveCamera()">Cancel / Close</button>
+        <div class="d-flex gap-2">
+          <button type="button" id="retakePhotoBtn" class="btn btn-surface d-none" onclick="startCameraStream()">
+            <i class="bi bi-arrow-counterclockwise"></i> Retake
+          </button>
+          <button type="button" id="capturePhotoBtn" class="btn btn-emerald" onclick="captureLivePhoto()">
+            <i class="bi bi-camera-fill"></i> Capture Photo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 {% block extra_js %}
+<script>
+let activeCameraStream = null;
+
+function stopLiveCamera() {
+  if (activeCameraStream) {
+    activeCameraStream.getTracks().forEach(t => t.stop());
+    activeCameraStream = null;
+  }
+  const videoEl = document.getElementById("liveCameraVideo");
+  if (videoEl) videoEl.srcObject = null;
+}
+
+function showCameraError(msg) {
+  const modalErr = document.getElementById("cameraModalError");
+  const inlineErr = document.getElementById("cameraInlineError");
+  if (modalErr) {
+    modalErr.textContent = msg;
+    modalErr.classList.remove("d-none");
+  }
+  if (inlineErr) {
+    inlineErr.textContent = msg;
+    inlineErr.classList.remove("d-none");
+  }
+}
+
+async function startCameraStream() {
+  const videoEl = document.getElementById("liveCameraVideo");
+  const modalErr = document.getElementById("cameraModalError");
+  const inlineErr = document.getElementById("cameraInlineError");
+  if (modalErr) modalErr.classList.add("d-none");
+  if (inlineErr) inlineErr.classList.add("d-none");
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showCameraError("Live camera requires HTTPS or localhost in a supported browser. Please use 'Choose Image' instead.");
+    return;
+  }
+  stopLiveCamera();
+  try {
+    activeCameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } }
+    });
+  } catch (err) {
+    if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+      showCameraError("Camera permission denied. Please allow camera access or use 'Choose Image'.");
+    } else if (err && (err.name === "NotFoundError" || err.name === "DevicesNotFoundError")) {
+      showCameraError("No camera device found. Please use 'Choose Image' to upload a photo.");
+    } else {
+      showCameraError("Unable to open camera. Please use 'Choose Image' instead.");
+    }
+    return;
+  }
+  if (videoEl) {
+    videoEl.srcObject = activeCameraStream;
+    try { await videoEl.play(); } catch (e) {}
+  }
+}
+
+function openLiveCameraModal() {
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(pos => {
+      const latEl = document.getElementById("captureLatInput");
+      const lngEl = document.getElementById("captureLngInput");
+      if (latEl) latEl.value = pos.coords.latitude.toFixed(6);
+      if (lngEl) lngEl.value = pos.coords.longitude.toFixed(6);
+    });
+  }
+  const modalEl = document.getElementById("liveCameraModal");
+  if (modalEl && window.bootstrap) {
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+  startCameraStream();
+}
+
+function captureLivePhoto() {
+  const videoEl = document.getElementById("liveCameraVideo");
+  const canvasEl = document.getElementById("liveCameraCanvas");
+  const fileInput = document.getElementById("wasteImageInput");
+  const previewBox = document.getElementById("uploadPreviewBox");
+  const previewImg = document.getElementById("uploadPreviewImg");
+  const captureSource = document.getElementById("captureSourceInput");
+
+  if (!videoEl || !canvasEl || !videoEl.videoWidth) {
+    showCameraError("Camera video stream is not ready yet. Please wait or use 'Choose Image'.");
+    return;
+  }
+  canvasEl.width = videoEl.videoWidth;
+  canvasEl.height = videoEl.videoHeight;
+  canvasEl.getContext("2d").drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+
+  canvasEl.toBlob(blob => {
+    if (!blob) return;
+    const file = new File([blob], "live_capture_" + Date.now() + ".jpg", { type: "image/jpeg" });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    if (fileInput) fileInput.files = dt.files;
+    if (captureSource) captureSource.value = "camera";
+    if (previewImg && previewBox) {
+      previewImg.src = URL.createObjectURL(blob);
+      previewBox.classList.remove("d-none");
+    }
+    stopLiveCamera();
+    const modalEl = document.getElementById("liveCameraModal");
+    if (modalEl && window.bootstrap) {
+      bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    }
+  }, "image/jpeg", 0.92);
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  const modalEl = document.getElementById("liveCameraModal");
+  if (modalEl) {
+    modalEl.addEventListener("hidden.bs.modal", stopLiveCamera);
+  }
+  window.addEventListener("beforeunload", stopLiveCamera);
+});
+</script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
   Chart.defaults.color = "#475569";

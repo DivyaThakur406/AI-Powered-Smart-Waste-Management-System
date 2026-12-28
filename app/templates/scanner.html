@@ -43,13 +43,14 @@
           <h5 class="fw-bold mb-1">Drag and drop waste image here</h5>
           <p class="text-muted small mb-3">Or capture a live camera photo for verified classification</p>
           <div class="d-flex justify-content-center gap-2 flex-wrap">
-            <button type="button" class="btn btn-sm btn-emerald" onclick="triggerCameraCapture()">
+            <button type="button" class="btn btn-sm btn-emerald" onclick="event.stopPropagation(); openLiveCameraModal();">
               <i class="bi bi-camera-video"></i> Live Camera Capture
             </button>
-            <button type="button" class="btn btn-sm btn-surface" onclick="triggerFileUpload()">
+            <button type="button" class="btn btn-sm btn-surface" onclick="event.stopPropagation(); triggerFileUpload();">
               <i class="bi bi-folder2-open"></i> Choose Image
             </button>
           </div>
+          <div id="cameraInlineError" class="alert alert-warning py-2 px-3 small mt-3 mb-0 d-none text-start"></div>
         </div>
 
         <div id="uploadPreviewBox" class="mb-3 d-none text-center">
@@ -235,8 +236,39 @@
 </div>
 {% endblock %}
 
+<!-- Live In-Browser Camera Modal (getUserMedia) -->
+<div class="modal fade" id="liveCameraModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modal-content-custom">
+      <div class="modal-header modal-header-custom">
+        <h5 class="modal-title fs-6"><i class="bi bi-camera-video text-emerald-400 me-2"></i>Live Camera Capture</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close" onclick="stopLiveCamera()"></button>
+      </div>
+      <div class="modal-body p-3 text-center">
+        <div id="cameraModalError" class="alert alert-warning py-2 small d-none text-start"></div>
+        <video id="liveCameraVideo" autoplay playsinline muted class="w-100 rounded bg-dark border border-secondary border-opacity-25" style="max-height: 320px; object-fit: cover;"></video>
+        <canvas id="liveCameraCanvas" class="d-none"></canvas>
+        <img id="liveCapturedPreview" src="" alt="Captured frame" class="w-100 rounded d-none border border-emerald-500" style="max-height: 320px; object-fit: cover;">
+      </div>
+      <div class="modal-footer modal-footer-custom justify-content-between">
+        <button type="button" class="btn btn-surface" data-bs-dismiss="modal" onclick="stopLiveCamera()">Cancel / Close</button>
+        <div class="d-flex gap-2">
+          <button type="button" id="retakePhotoBtn" class="btn btn-surface d-none" onclick="retakeLivePhoto()">
+            <i class="bi bi-arrow-counterclockwise"></i> Retake
+          </button>
+          <button type="button" id="capturePhotoBtn" class="btn btn-emerald" onclick="captureLivePhoto()">
+            <i class="bi bi-camera-fill"></i> Capture Photo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 {% block extra_js %}
 <script>
+  let activeCameraStream = null;
+
   function stampLiveGPS() {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(pos => {
@@ -247,13 +279,124 @@
       });
     }
   }
-  function triggerCameraCapture() {
-    const inp = document.getElementById("wasteImageInput");
-    document.getElementById("captureSourceInput").value = "camera";
-    inp.setAttribute("capture", "environment");
-    stampLiveGPS();
-    inp.click();
+
+  function stopLiveCamera() {
+    if (activeCameraStream) {
+      activeCameraStream.getTracks().forEach(t => t.stop());
+      activeCameraStream = null;
+    }
+    const videoEl = document.getElementById("liveCameraVideo");
+    if (videoEl) videoEl.srcObject = null;
   }
+
+  function showCameraError(msg) {
+    const modalErr = document.getElementById("cameraModalError");
+    const inlineErr = document.getElementById("cameraInlineError");
+    if (modalErr) {
+      modalErr.textContent = msg;
+      modalErr.classList.remove("d-none");
+    }
+    if (inlineErr) {
+      inlineErr.textContent = msg;
+      inlineErr.classList.remove("d-none");
+    }
+  }
+
+  async function startCameraStream() {
+    const videoEl = document.getElementById("liveCameraVideo");
+    const previewEl = document.getElementById("liveCapturedPreview");
+    const modalErr = document.getElementById("cameraModalError");
+    const inlineErr = document.getElementById("cameraInlineError");
+    const capBtn = document.getElementById("capturePhotoBtn");
+    const retakeBtn = document.getElementById("retakePhotoBtn");
+
+    if (modalErr) modalErr.classList.add("d-none");
+    if (inlineErr) inlineErr.classList.add("d-none");
+    if (previewEl) previewEl.classList.add("d-none");
+    if (videoEl) videoEl.classList.remove("d-none");
+    if (capBtn) capBtn.classList.remove("d-none");
+    if (retakeBtn) retakeBtn.classList.add("d-none");
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCameraError("Live camera requires HTTPS or localhost in a supported browser. Please use 'Choose Image' instead.");
+      return;
+    }
+
+    stopLiveCamera();
+    try {
+      activeCameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } }
+      });
+    } catch (err) {
+      if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+        showCameraError("Camera permission was denied. Please allow camera access in your browser settings or use 'Choose Image'.");
+      } else if (err && (err.name === "NotFoundError" || err.name === "DevicesNotFoundError")) {
+        showCameraError("No camera device was found on this device. Please use 'Choose Image' to upload a photo.");
+      } else {
+        showCameraError("Unable to start camera (" + (err && err.message ? err.message : "unknown error") + "). Please use 'Choose Image'.");
+      }
+      return;
+    }
+
+    if (videoEl) {
+      videoEl.srcObject = activeCameraStream;
+      try { await videoEl.play(); } catch (e) {}
+    }
+  }
+
+  function openLiveCameraModal() {
+    stampLiveGPS();
+    const modalEl = document.getElementById("liveCameraModal");
+    if (modalEl && window.bootstrap) {
+      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+      modal.show();
+    }
+    startCameraStream();
+  }
+
+  function captureLivePhoto() {
+    const videoEl = document.getElementById("liveCameraVideo");
+    const canvasEl = document.getElementById("liveCameraCanvas");
+    const fileInput = document.getElementById("wasteImageInput");
+    const previewBox = document.getElementById("uploadPreviewBox");
+    const previewImg = document.getElementById("uploadPreviewImg");
+    const captureSource = document.getElementById("captureSourceInput");
+
+    if (!videoEl || !canvasEl || !videoEl.videoWidth) {
+      showCameraError("Camera video stream is not ready yet. Please wait a moment or use 'Choose Image'.");
+      return;
+    }
+
+    canvasEl.width = videoEl.videoWidth;
+    canvasEl.height = videoEl.videoHeight;
+    const ctx = canvasEl.getContext("2d");
+    ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+
+    canvasEl.toBlob(blob => {
+      if (!blob) return;
+      const file = new File([blob], "live_capture_" + Date.now() + ".jpg", { type: "image/jpeg" });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      if (fileInput) fileInput.files = dt.files;
+      if (captureSource) captureSource.value = "camera";
+
+      const url = URL.createObjectURL(blob);
+      if (previewImg && previewBox) {
+        previewImg.src = url;
+        previewBox.classList.remove("d-none");
+      }
+      stopLiveCamera();
+      const modalEl = document.getElementById("liveCameraModal");
+      if (modalEl && window.bootstrap) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+      }
+    }, "image/jpeg", 0.92);
+  }
+
+  function retakeLivePhoto() {
+    startCameraStream();
+  }
+
   function triggerFileUpload() {
     const inp = document.getElementById("wasteImageInput");
     document.getElementById("captureSourceInput").value = "upload";
@@ -261,5 +404,13 @@
     stampLiveGPS();
     inp.click();
   }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const modalEl = document.getElementById("liveCameraModal");
+    if (modalEl) {
+      modalEl.addEventListener("hidden.bs.modal", stopLiveCamera);
+    }
+    window.addEventListener("beforeunload", stopLiveCamera);
+  });
 </script>
 {% endblock %}
