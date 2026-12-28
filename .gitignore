@@ -57,6 +57,7 @@ app/static/uploads/collections/*
 # Node.js / Next.js
 node_modules/
 .next/
+*.tsbuildinfo
 
 # ML Models & checkpoints (keep production ONNX model & metrics tracked)
 app/ml/weights/*.h5

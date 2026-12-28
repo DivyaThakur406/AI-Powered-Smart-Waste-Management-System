@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, runInTransaction } from "@/lib/db";
 import { OPEN_MUNICIPAL_WASTE_DATASET } from "@/lib/municipalDataset";
+import { getSessionUser } from "@/lib/auth";
 
 function normalizeCategory(raw: string | undefined): string {
   const val = (raw || "").toLowerCase();
@@ -15,6 +16,14 @@ function normalizeCategory(raw: string | undefined): string {
 
 export async function GET() {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (session.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden: Administrator access required." }, { status: 403 });
+    }
+
     const db = getDb();
     const datasets = db.prepare("SELECT * FROM datasets ORDER BY id DESC LIMIT 20").all();
     return NextResponse.json({ datasets });
@@ -28,6 +37,14 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (session.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden: Administrator access required." }, { status: 403 });
+    }
+
     const body = await request.json();
     const mode = body?.mode || "open_municipal";
     const db = getDb();
@@ -69,7 +86,7 @@ export async function POST(request: NextRequest) {
       sourceType = "bbmp_ml_sync";
       const mlUrl = (process.env.ML_SERVICE_URL || "http://localhost:8000").replace(/\/$/, "");
       let wards: Record<string, unknown>[] = [];
-      let predictionsMap = new Map<string, { hours_to_overflow: number; pickup_priority: string }>();
+      const predictionsMap = new Map<string, { hours_to_overflow: number; pickup_priority: string }>();
 
       try {
         const wRes = await fetch(`${mlUrl}/dataset/wards`, { signal: AbortSignal.timeout(5000) });

@@ -97,8 +97,12 @@ function runFallbackAnalyzer(fileName: string, byteSize: number) {
 
 export async function GET() {
   try {
-    const db = getDb();
     const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const db = getDb();
     const scans = (
       session?.role === "citizen"
         ? db.prepare("SELECT * FROM scans WHERE user_id = ? ORDER BY id DESC LIMIT 25").all(session.id)

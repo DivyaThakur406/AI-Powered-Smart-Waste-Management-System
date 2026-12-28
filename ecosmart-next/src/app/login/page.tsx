@@ -14,7 +14,6 @@ import {
   MapPin,
   Recycle,
   ShieldCheck,
-  Sparkles,
   Truck,
   User,
   UserPlus,
@@ -59,29 +58,6 @@ export default function LoginPortalPage() {
       router.refresh();
     } catch {
       setError("Network error while signing in.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemoLogin = async (demoRole: RoleType) => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ demoRole }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Demo sign in failed.");
-        return;
-      }
-      router.push(data.redirectTo);
-      router.refresh();
-    } catch {
-      setError("Network error during demo sign in.");
     } finally {
       setLoading(false);
     }
@@ -174,7 +150,7 @@ export default function LoginPortalPage() {
         <div className="lg:col-span-7 p-6 sm:p-10 space-y-6">
           <div>
             <h2 className="text-xl font-bold text-white">Sign In or Register</h2>
-            <p className="text-xs text-slate-400 mt-0.5">Select your portal role or jump straight in with 1-click demo access.</p>
+            <p className="text-xs text-slate-400 mt-0.5">Select your portal role to sign in or register.</p>
             {tab === "register" && selectedRole === "admin" && (
               <p className="mt-1.5 text-xs text-amber-300">Administrator accounts can be created by an active administrator.</p>
             )}
@@ -266,13 +242,7 @@ export default function LoginPortalPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder={
-                      selectedRole === "admin"
-                        ? "admin@ecosmart.org"
-                        : selectedRole === "staff"
-                        ? "staff1@ecosmart.org"
-                        : "citizen@ecosmart.org"
-                    }
+                    placeholder="Email or name"
                     className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#070B0E] border border-white/[0.08] text-sm text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -367,38 +337,6 @@ export default function LoginPortalPage() {
             </form>
           )}
 
-          {/* 3 One-Click Demo Login Buttons */}
-          <div className="pt-4 border-t border-white/[0.08] space-y-2.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400" /> One-Click Pre-Seeded Demo Access
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleDemoLogin("citizen")}
-                className="py-2 px-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
-              >
-                Demo Citizen
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleDemoLogin("staff")}
-                className="py-2 px-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
-              >
-                Demo Staff
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleDemoLogin("admin")}
-                className="py-2 px-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
-              >
-                Demo Admin
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>

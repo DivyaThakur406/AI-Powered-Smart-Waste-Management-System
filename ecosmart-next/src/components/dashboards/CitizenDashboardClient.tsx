@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import {
   AlertTriangle,
   Award,
@@ -121,7 +122,7 @@ export default function CitizenDashboardClient({ user }: { user: SessionUser }) 
     } finally {
       setIsLoadingData(false);
     }
-  }, [latestScan]);
+  }, [latestScan, user.ward]);
 
   useEffect(() => {
     loadData();
@@ -310,7 +311,15 @@ export default function CitizenDashboardClient({ user }: { user: SessionUser }) 
               />
               {isClassifying && <div className="laser-sweep-line" />}
               {previewUrl ? (
-                <img src={previewUrl} alt="Waste preview" className="mx-auto max-h-40 rounded-lg object-contain" />
+                <div className="relative mx-auto h-40 w-full">
+                  <Image
+                    src={previewUrl}
+                    alt="Waste preview"
+                    fill
+                    unoptimized
+                    className="rounded-lg object-contain"
+                  />
+                </div>
               ) : (
                 <div className="py-3 space-y-1.5">
                   <Upload className="w-7 h-7 mx-auto text-emerald-400" />
