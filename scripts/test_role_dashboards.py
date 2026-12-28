@@ -321,7 +321,7 @@ def run_role_dashboard_tests():
     assert client.get("/admin/predictive").status_code == 200
     client.get("/logout")
     client.post("/login", data={"portal_role": "citizen", "username": "citizen_alice", "password": "Citizen@123"})
-    assert client.get("/citizen/leaderboard").status_code == 200
+    assert client.get("/citizen/leaderboard").status_code == 302
     client.get("/logout")
 
     print("\n" + "=" * 78)

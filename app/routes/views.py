@@ -142,14 +142,11 @@ def waste_classifier():
                 if result.get("needs_admin_review"):
                     flash(
                         f"Classified as {result['display_name']} ({result['confidence']}%) — flagged for Admin Review "
-                        f"({result['authenticity']['authenticity_label']}: {result['authenticity']['reasons_text']}). "
-                        "Eco-Points are held pending review.",
+                        f"({result['authenticity']['authenticity_label']}: {result['authenticity']['reasons_text']}).",
                         "warning",
                     )
                 else:
-                    current_user.eco_points = (current_user.eco_points or 0) + 15
-                    db.session.commit()
-                    flash(f"Classified as {result['display_name']} ({result['confidence']}%)! +15 Eco-Points earned.", "success")
+                    flash(f"Classified as {result['display_name']} ({result['confidence']}%)!", "success")
             except (ValueError, RuntimeError) as exc:
                 flash(f"{exc}", "danger")
             except Exception as exc:
@@ -599,18 +596,31 @@ def resolve_alert(alert_id):
 @staff_required
 def collections():
     """Sanitation collection runs, scheduling, and historical records."""
-    status_filter = request.args.get("status", "all")
-    query = CollectionRecord.query
+    status_filter = (request.args.get("status") or "all").strip().lower()
+    status_aliases = {
+        "scheduled": ("scheduled", "pending", "assigned"),
+        "in_progress": ("in_progress", "accepted"),
+        "completed": ("completed",),
+    }
+
+    query = CollectionRecord.query.outerjoin(Bin, CollectionRecord.bin_id == Bin.id)
     if status_filter != "all":
-        query = query.filter_by(status=status_filter)
-    
-    # If sanitation staff, show their tasks first
+        allowed = status_aliases.get(status_filter, (status_filter,))
+        query = query.filter(func.lower(CollectionRecord.status).in_(allowed))
+
+    # If sanitation staff, show their assigned tasks or unassigned dispatches in their zone
     if current_user.is_staff:
-        records = query.filter(
-            (CollectionRecord.staff_id == current_user.id) | (CollectionRecord.staff_id.is_(None))
-        ).order_by(CollectionRecord.scheduled_date.desc()).all()
-    else:
-        records = query.order_by(CollectionRecord.scheduled_date.desc()).all()
+        if current_user.zone_id:
+            query = query.filter(
+                (CollectionRecord.staff_id == current_user.id)
+                | ((CollectionRecord.staff_id.is_(None)) & (Bin.zone_id == current_user.zone_id))
+            )
+        else:
+            query = query.filter(
+                (CollectionRecord.staff_id == current_user.id) | (CollectionRecord.staff_id.is_(None))
+            )
+
+    records = query.order_by(CollectionRecord.scheduled_date.desc()).all()
 
     staff_members = User.query.filter_by(role="staff", is_active=True).all()
     bins_available = Bin.query.order_by(Bin.bin_code).all()
@@ -1616,14 +1626,8 @@ def citizen_pickup_qr(pickup_id):
 @views_bp.route("/citizen/leaderboard")
 @citizen_required
 def citizen_leaderboard():
-    """Community Sustainability & Eco-Points Leaderboard from real database Citizen accounts."""
-    leaders = (
-        User.query.filter_by(role="citizen", is_active=True)
-        .order_by(User.eco_points.desc(), User.created_at.asc())
-        .limit(20)
-        .all()
-    )
-    return render_template("citizen/leaderboard.html", leaders=leaders, page_title="Community Leaderboard")
+    """Eco-Points leaderboard removed; redirect to Citizen Dashboard."""
+    return redirect(url_for("views.citizen_dashboard"))
 
 
 # -----------------------------------------------------------------------------

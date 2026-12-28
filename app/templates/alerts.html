@@ -25,7 +25,7 @@
       <div class="hud-clock-box d-none d-md-flex align-items-center gap-2">
         <i class="bi bi-clock-history fs-5 text-info"></i>
         <div>
-          <div class="hud-clock-time" id="commandClock">--:--:-- UTC</div>
+          <div class="hud-clock-time" id="commandClock">--:--:-- IST</div>
           <div class="hud-clock-date" id="commandDate">---- --, ----</div>
         </div>
       </div>
@@ -247,19 +247,19 @@
         <div class="btn-group" role="group" aria-label="Status Pills">
           <a href="{{ url_for('views.alerts', status='all', severity=selected_severity, type=selected_type, search=search_query, sort=selected_sort) }}" 
              class="btn btn-sm {% if selected_status == 'all' %}btn-emerald{% else %}btn-surface{% endif %}">
-            All Incidents <span class="badge bg-black bg-opacity-25 ms-1">{{ summary_stats.total }}</span>
+            All Incidents <span class="badge bg-dark text-white ms-1">{{ summary_stats.total or 0 }}</span>
           </a>
           <a href="{{ url_for('views.alerts', status='open', severity=selected_severity, type=selected_type, search=search_query, sort=selected_sort) }}" 
              class="btn btn-sm {% if selected_status == 'open' %}btn-emerald{% else %}btn-surface{% endif %}">
-            Open <span class="badge bg-danger bg-opacity-30 text-danger ms-1">{{ summary_stats.open }}</span>
+            Open <span class="badge bg-danger text-white ms-1">{{ summary_stats.open or 0 }}</span>
           </a>
           <a href="{{ url_for('views.alerts', status='acknowledged', severity=selected_severity, type=selected_type, search=search_query, sort=selected_sort) }}" 
              class="btn btn-sm {% if selected_status == 'acknowledged' %}btn-emerald{% else %}btn-surface{% endif %}">
-            Acknowledged <span class="badge bg-warning bg-opacity-30 text-warning ms-1">{{ summary_stats.acknowledged }}</span>
+            Acknowledged <span class="badge bg-warning text-dark ms-1">{{ summary_stats.acknowledged or 0 }}</span>
           </a>
           <a href="{{ url_for('views.alerts', status='resolved', severity=selected_severity, type=selected_type, search=search_query, sort=selected_sort) }}" 
              class="btn btn-sm {% if selected_status == 'resolved' %}btn-emerald{% else %}btn-surface{% endif %}">
-            Resolved <span class="badge bg-success bg-opacity-30 text-emerald-400 ms-1">{{ summary_stats.resolved }}</span>
+            Resolved <span class="badge bg-success text-white ms-1">{{ summary_stats.resolved or 0 }}</span>
           </a>
         </div>
 
@@ -702,15 +702,28 @@
 // URBAN INTELLIGENCE COMMAND CENTER CONTROLLER
 // =========================================================================
 
-// 1. Live Digital Command Clock
+// 1. Live Digital Command Clock (IST - Asia/Kolkata)
 function updateCommandClock() {
   const clockEl = document.getElementById("commandClock");
   const dateEl = document.getElementById("commandDate");
   if (!clockEl || !dateEl) return;
 
   const now = new Date();
-  clockEl.textContent = now.toUTCString().slice(17, 25) + " UTC";
-  dateEl.textContent = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const timeStr = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  }).format(now);
+  const dateStr = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    month: "short",
+    day: "numeric",
+    year: "numeric"
+  }).format(now);
+  clockEl.textContent = timeStr + " IST";
+  dateEl.textContent = dateStr;
 }
 setInterval(updateCommandClock, 1000);
 updateCommandClock();

@@ -16,9 +16,9 @@
 </div>
 
 <!-- Filters Toolbar -->
-<div class="eco-card mb-4 p-3">
+<div class="eco-card mb-3 p-3">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <div class="btn-group" role="group">
+    <div class="d-flex flex-wrap gap-1" role="group">
       <a href="{{ url_for('views.reports', status='all') }}" class="btn btn-sm {% if selected_status == 'all' %}btn-emerald{% else %}btn-surface{% endif %}">All Reports</a>
       <a href="{{ url_for('views.reports', status='pending') }}" class="btn btn-sm {% if selected_status == 'pending' %}btn-emerald{% else %}btn-surface{% endif %}">Pending</a>
       <a href="{{ url_for('views.reports', status='investigating') }}" class="btn btn-sm {% if selected_status == 'investigating' %}btn-emerald{% else %}btn-surface{% endif %}">Investigating</a>
@@ -31,7 +31,7 @@
 </div>
 
 <!-- Reports Table -->
-<div class="eco-card">
+<div class="eco-card mt-0">
   <div class="table-custom-wrapper">
     <table class="table-custom">
       <thead>
@@ -54,7 +54,7 @@
               </span>
             </td>
             <td>
-              <p class="mb-1 text-white fw-semibold small">{{ rep.description }}</p>
+              <p class="mb-1 fw-semibold small">{{ rep.description }}</p>
               {% if rep.image_filename %}
                 <a href="{{ url_for('views.uploaded_file', category='reports', filename=rep.image_filename) }}" target="_blank" class="small text-emerald-400 text-decoration-none">
                   <i class="bi bi-image"></i> View Attached Photo

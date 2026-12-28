@@ -295,10 +295,13 @@ body {
 /* Main Content Area */
 .app-main {
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
   margin-left: var(--sidebar-width);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
 }
 
 /* Top Navigation Bar */
@@ -381,7 +384,8 @@ body {
 /* Page Body */
 .page-content {
   flex: 1;
-  padding: 1.75rem;
+  min-width: 0;
+  padding: 1.5rem;
 }
 
 /* ==========================================================================
@@ -397,7 +401,6 @@ body {
   transition: var(--transition);
   position: relative;
   overflow: hidden;
-  height: 100%;
 }
 
 .eco-card:hover {
@@ -1000,12 +1003,12 @@ body {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  color: var(--text-main);
+  color: #f1f5f9;
 }
 
 .table-urban-command th {
   background: rgba(15, 25, 48, 0.85);
-  color: var(--text-muted);
+  color: #cbd5e1;
   font-size: 0.74rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -1015,11 +1018,16 @@ body {
 }
 
 .table-urban-command td {
+  color: #e2e8f0;
   padding: 0.95rem 1rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   font-size: 0.88rem;
   vertical-align: middle;
   transition: background-color 0.15s ease;
+}
+
+.table-urban-command .text-muted {
+  color: #94a3b8 !important;
 }
 
 .table-urban-command tbody tr:hover td {

@@ -242,8 +242,6 @@ class PickupService:
             if photo_name:
                 req.completion_photo = photo_name
             req.completed_at = datetime.utcnow()
-            if req.citizen:
-                req.citizen.eco_points = (req.citizen.eco_points or 0) + 25
             NotificationService.notify_user(
                 req.citizen_id,
                 "Waste Collection Completed",

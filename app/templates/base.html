@@ -126,9 +126,6 @@
         <a href="{{ url_for('views.reports') }}" class="citizen-nav-pill {% if request.path == '/reports' %}active{% endif %}">
           <i class="bi bi-flag"></i> Complaints
         </a>
-        <a href="{{ url_for('views.citizen_leaderboard') }}" class="citizen-nav-pill {% if request.path == '/citizen/leaderboard' %}active{% endif %}">
-          <i class="bi bi-trophy"></i> Leaderboard
-        </a>
         <a href="{{ url_for('views.notifications') }}" class="citizen-nav-pill {% if request.path == '/notifications' %}active{% endif %}">
           <i class="bi bi-bell"></i> Notifications
           {% if unread_notifications_count > 0 %}

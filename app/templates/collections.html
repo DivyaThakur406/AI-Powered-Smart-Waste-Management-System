@@ -18,9 +18,9 @@
 </div>
 
 <!-- Filters Toolbar -->
-<div class="eco-card mb-4 p-3">
+<div class="eco-card mb-3 p-3">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <div class="btn-group" role="group">
+    <div class="d-flex flex-wrap gap-1" role="group">
       <a href="{{ url_for('views.collections', status='all') }}" class="btn btn-sm {% if selected_status == 'all' %}btn-emerald{% else %}btn-surface{% endif %}">All Pickups</a>
       <a href="{{ url_for('views.collections', status='scheduled') }}" class="btn btn-sm {% if selected_status == 'scheduled' %}btn-emerald{% else %}btn-surface{% endif %}">Scheduled</a>
       <a href="{{ url_for('views.collections', status='in_progress') }}" class="btn btn-sm {% if selected_status == 'in_progress' %}btn-emerald{% else %}btn-surface{% endif %}">In Progress</a>
@@ -33,7 +33,7 @@
 </div>
 
 <!-- Collections Table -->
-<div class="eco-card">
+<div class="eco-card mt-0">
   <div class="table-custom-wrapper">
     <table class="table-custom">
       <thead>
